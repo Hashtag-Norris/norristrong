@@ -17,25 +17,36 @@ sind damit sichtbar, deine Trainingseinträge nicht.
 
 Danach läuft sie auch ohne Netz.
 
-## 3. Daten sichern und übertragen (Excel)
-Die Einträge liegen nur auf dem jeweiligen Gerät. Es gibt keinen automatischen Abgleich und keine Konten.
+## 3. OneDrive-Abgleich einrichten (einmalig, am PC)
+Voraussetzung: Die App ist schon online (Schritt 1). Öffne sie und gehe zu Mehr → OneDrive.
+Dort steht deine "Umleitungs-URI".
 
-1. Auf dem Gerät, auf dem du trainiert hast: Mehr → "Als Excel exportieren".
-   Die Datei `NorriStrong_DATUM.xlsx` landet im Download-Ordner.
-2. Auf das andere Gerät bringen (z. B. selbst in OneDrive ablegen, per USB oder E-Mail).
-3. Dort: Mehr → "Excel einlesen".
+1. https://entra.microsoft.com öffnen und mit deinem Microsoft-Konto anmelden.
+   Meldet Microsoft, dass kein Verzeichnis vorhanden ist: zuerst ein kostenloses Azure-Konto anlegen
+   (https://azure.microsoft.com/free). Dabei kann eine Karte zur Identitätsprüfung abgefragt werden.
+   Kein Upgrade auf "Pay-as-you-go" nötig.
+2. Entra ID → App-Registrierungen → Neue Registrierung.
+3. Name: `NorriStrong`. Kontotypen: **Beliebiger Entra-ID-Mandant + persönliche Microsoft-Konten**
+   ("Any Entra ID Tenant + Personal Microsoft accounts").
+4. Umleitungs-URI: Plattform **Single-Page-Anwendung (SPA)**, Wert exakt wie in der App angezeigt
+   (mit `/` am Ende).
+5. API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph → Delegiert:
+   `Files.ReadWrite.AppFolder` und `offline_access`.
+6. Auf der Übersicht die **Anwendungs-ID (Client)** kopieren. Ein Geheimnis (Secret) wird nicht gebraucht.
+7. In der App: Mehr → OneDrive → Client-ID einfügen → "Mit OneDrive verbinden" → zustimmen.
+8. Auf dem Handy genauso: dieselbe Client-ID einfügen und verbinden.
 
-**Regelmäßig exportieren:** Das ist auch deine Sicherung. Werden die Browserdaten gelöscht oder
-geht das Handy verloren, sind nicht exportierte Einträge weg.
+Die App darf nur ihren eigenen Ordner unter `Apps` in deinem OneDrive sehen; dort liegt
+`norristrong.json`. Sie gleicht nach jeder Eingabe und beim Öffnen ab.
 
-**Beim Einlesen** wird zusammengeführt: Neues kommt dazu, bei demselben Training gewinnt der
-neuere Stand.
+**Alle 24 Stunden:** Microsoft begrenzt die Anmeldung von Web-Apps. Dann erscheint oben ein Balken;
+einmal antippen genügt meist. Einträge gehen nicht verloren, sie liegen bis dahin auf dem Gerät.
 
-**In Excel bearbeiten:** Du kannst im Blatt "Training" Werte ändern (Wdh, kg, Sekunden,
-Erledigt = ja/nein) und im Blatt "Einstellungen" die 1RM-Werte. Als .xlsx speichern und wieder
-einlesen. Überschriften und die Spalten `ID` und `Geändert` nicht anfassen. Trainings löschst du
-in der App; in Excel entfernte Zeilen eines ganzen Trainings bleiben in der App erhalten.
-Wurde ein Training nach dem Export auch in der App geändert, gilt der Stand der App.
+## 4. Excel-Export und -Import (Sicherung, Auswertung)
+- Mehr → "Als Excel exportieren" erzeugt `NorriStrong_DATUM.xlsx`.
+- Mehr → "Excel einlesen" führt zusammen: Neues kommt dazu, bei demselben Training gewinnt der neuere Stand.
+- In Excel änderbar: im Blatt "Training" Wdh, kg, Sekunden, Erledigt (ja/nein), im Blatt "Einstellungen"
+  die 1RM-Werte. Überschriften sowie `ID` und `Geändert` nicht anfassen.
 
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.

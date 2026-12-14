@@ -15,10 +15,13 @@ export function normalize(d){
   return {version:1, settings:{...f.settings, ...d.settings, oneRm:{...f.settings.oneRm, ...d.settings.oneRm}}, sessions:d.sessions, arm:d.arm||{}};
 }
 export function persist(){ localStorage.setItem(KEY, JSON.stringify(data)); }
-export const save = persist;
+const listeners = [];
+export const onChange = fn => listeners.push(fn);
+export function save(){ persist(); listeners.forEach(f=>f()); }
 // Zusammenführen zweier Stände: je Eintrag gewinnt die neuere Änderung; Löschungen bleiben als Markierung erhalten.
 export function merge(a, b){
   const pick = (x={}, y={}) => { const out = {...x}; for (const [id,v] of Object.entries(y)) if (!out[id] || v.updatedAt > out[id].updatedAt) out[id] = v; return out; };
   return {version:1, settings: b.settings.updatedAt > a.settings.updatedAt ? b.settings : a.settings, sessions: pick(a.sessions,b.sessions), arm: pick(a.arm,b.arm)};
 }
-export function replace(d){ data = d; persist(); }
+// Das Einstellungs-Objekt bleibt dasselbe, damit offene Ansichten nach einem Abgleich nicht ins Leere schreiben.
+export function replace(d){ const settings = Object.assign(data.settings, d.settings); data = {...d, settings}; persist(); }

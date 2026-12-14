@@ -71,3 +71,6 @@ nav a{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;g
 nav a.on{color:#fff;box-shadow:inset 0 3px var(--brand)}
 nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:359px){main{padding:8px}header.sticky{margin:0 -8px}.card{padding:10px}.set{gap:4px;grid-template-columns:1.8rem 2.6rem 1fr 44px}.step button{width:30px}.days{flex-wrap:wrap}.days button{flex:1 0 30%}}
+#sync{display:block;width:100%;background:#5a3a00;border-radius:0;padding:8px}#sync[hidden]{display:none}
+label.col{flex-direction:column;align-items:stretch}label.col input{width:100%}
+code{font-size:.8rem;word-break:break-all;user-select:all}

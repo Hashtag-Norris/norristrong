@@ -1,5 +1,6 @@
 import {DAYS, LIFTS, GROUPS, WEEK_PCT, dayByName} from './plan.js';
-import {data, save, replace, merge, uid} from './store.js';
+import {data, save, replace, merge, onChange, uid} from './store.js';
+import * as od from './onedrive.js';
 import {exportXlsx, importXlsx} from './excel.js';
 
 const $ = s => document.querySelector(s);
@@ -73,6 +74,7 @@ function workoutView(id){
   ${data.sessions[s.id] ? '<button class="ghost danger" data-act="delete">Training löschen</button>' : ''}`;
 
   view.onclick = ev => {
+    const s = session(id); if (!s || s.deleted) return go('start');
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     if (act === 'delete') { if (confirm('Dieses Training löschen?')) { data.sessions[s.id] = {id:s.id, deleted:true, date:s.date, updatedAt:Date.now()}; save(); go('start'); } return; }
@@ -85,6 +87,7 @@ function workoutView(id){
   };
   view.onchange = ev => {
     const f = ev.target.dataset.f; if (!f) return;
+    const s = session(id); if (!s || s.deleted) return go('start');
     const e = s.ex[ev.target.closest('[data-ex]').dataset.ex], j = +ev.target.closest('[data-set]').dataset.set;
     const v = num(ev.target.value);
     if (f === 'kg') setKg(e, j, v); else e.sets[j][f] = v == null ? null : Math.round(v);
@@ -245,7 +248,11 @@ function moreView(){
     <label>Gewicht (kg)<input inputmode="decimal" id="aw"></label><label>Wiederholungen<input inputmode="numeric" id="ar"></label><label>Dauer (Min.)<input inputmode="numeric" id="ad"></label><label>Gegner / Notiz<input id="an"></label>
     <button class="btn wide" data-act="arm">Eintragen</button>
     ${logs.slice(0,15).map(a=>`<div class="row log"><div class="grow"><b>${esc(a.technique)}</b><br><span class="muted">${de(esc(a.date))}${a.kg?' · '+fmt(a.kg)+' kg':''}${a.reps?' × '+fmt(a.reps):''}${a.min?' · '+fmt(a.min)+' Min.':''}${a.note?' · '+esc(a.note):''}</span></div><button class="ghost" data-del="${esc(a.id)}" aria-label="Eintrag löschen">✕</button></div>`).join('')}</section>
-  <section class="card"><h2>Excel Export / Import</h2><p class="muted">Die Daten liegen nur auf diesem Gerät. ${lastExport()}</p>
+  <section class="card"><h2>OneDrive</h2><p class="muted">${od.connected() ? esc(od.status.msg || 'Verbunden') : esc(od.status.msg || 'Nicht verbunden. Die Daten liegen nur auf diesem Gerät.')}</p>
+    ${od.connected() ? '<button class="btn wide" data-act="sync">Jetzt abgleichen</button><button class="btn wide alt" data-act="off">Verbindung trennen</button>'
+    : `<label class="col">Client-ID (siehe Anleitung)<input id="client" value="${esc(od.clientId())}" autocomplete="off" spellcheck="false"></label>
+    <p class="muted">Umleitungs-URI für die Registrierung:<br><code>${esc(od.redirectUri())}</code></p><button class="btn wide" data-act="on">Mit OneDrive verbinden</button>`}</section>
+  <section class="card"><h2>Excel Export / Import</h2><p class="muted">${lastExport()}</p>
     <button class="btn wide" data-act="export">Als Excel exportieren</button>
     <label class="btn wide alt">Excel einlesen<input type="file" id="file" accept=".xlsx" hidden></label>
     <label class="btn wide alt">CSV aus der alten App einlesen<input type="file" id="oldcsv" accept=".csv" hidden></label></section>`;
@@ -254,11 +261,15 @@ function moreView(){
     if (del) { if (confirm('Eintrag löschen?')) { data.arm[del.dataset.del] = {id:del.dataset.del, deleted:true, date:iso(), updatedAt:Date.now()}; save(); keepScroll(moreView); } return; }
     const a = ev.target.closest('[data-act]')?.dataset.act;
     if (a === 'arm') { const id = uid(); data.arm[id] = {id, date:iso(), technique:$('#at').value, kg:num($('#aw').value), reps:num($('#ar').value), min:num($('#ad').value), note:$('#an').value.trim(), updatedAt:Date.now()}; save(); keepScroll(moreView); }
+    if (a === 'on') { od.setClientId($('#client').value); od.connect().catch(e=>alert(e.message)); }
+    if (a === 'off') { od.disconnect(); keepScroll(moreView); }
+    if (a === 'sync') { await od.sync(); keepScroll(moreView); }
     if (a === 'bgoff') { localStorage.removeItem('norristrong.bg'); applyLook(); keepScroll(moreView); }
     if (a === 'export') { download(`NorriStrong_${iso()}.xlsx`, exportXlsx(data)); localStorage.setItem('norristrong.export', Date.now()); keepScroll(moreView); }
   };
   view.onchange = async ev => {
     const t = ev.target;
+    if (t.id === 'client') od.setClientId(t.value);
     if (t.id === 'size') { localStorage.setItem('norristrong.size', t.value); applyLook(); }
     if (t.id === 'bg' && t.files[0]) { try { await setBackground(t.files[0]); applyLook(); keepScroll(moreView); } catch { alert('Das Bild konnte nicht übernommen werden.'); } }
     if (t.id === 'cycle') { s.cycle = Math.max(1, Math.round(num(t.value)||1)); s.updatedAt = Date.now(); save(); }
@@ -352,5 +363,22 @@ addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 addEventListener('storage', ev => { if (ev.key === 'norristrong.data.v1') location.reload(); }); // zweiter Tab hat gespeichert
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// ---------- OneDrive-Abgleich ----------
+let timer;
+const syncSoon = (ms=3000) => { clearTimeout(timer); timer = setTimeout(syncNow, ms); };
+async function syncNow(){
+  const before = JSON.stringify(data);
+  await od.sync();
+  // nur neu zeichnen, wenn Neues ankam und gerade nicht getippt wird
+  if (JSON.stringify(data) !== before && !['INPUT','SELECT'].includes(document.activeElement?.tagName)) keepScroll(render);
+}
+od.onStatus(() => { const el = $('#sync'), {state,msg} = od.status; el.hidden = !['auth','error','offline'].includes(state); el.textContent = msg; });
+$('#sync').onclick = () => od.status.state === 'auth' ? od.connect() : syncNow();
+onChange(() => syncSoon());
+addEventListener('online', () => syncSoon(0));
+document.addEventListener('visibilitychange', () => syncSoon(0));
+
 applyLook();
+await od.handleRedirect();
 render();
+syncNow();
