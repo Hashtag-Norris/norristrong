@@ -1,4 +1,4 @@
-import {DAYS, LIFTS, GROUPS, WEEK_PCT} from './plan.js';
+import {DAYS, LIFTS, GROUPS, WEEK_PCT, dayByName} from './plan.js';
 import {data, save, replace, merge, uid} from './store.js';
 import {exportXlsx, importXlsx} from './excel.js';
 
@@ -10,6 +10,7 @@ const fmt = n => n == null ? '' : (Math.round(n*100)/100).toLocaleString('de-DE'
 const iso = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const de = s => s.split('-').reverse().join('.');
 const dayOf = k => DAYS.find(d => d.key === k);
+const wd = (d, style='short') => new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:style});
 const sessions = () => Object.values(data.sessions).filter(s => !s.deleted).sort((a,b) => a.date.localeCompare(b.date));
 const doneSets = e => e.sets.filter(s => s.done);
 const exVol = e => doneSets(e).reduce((a,s) => a + (s.kg||0)*(s.reps||0), 0);
@@ -47,11 +48,11 @@ function touch(s){ s.updatedAt = Date.now(); data.sessions[s.id] = s; save(); }
 
 function workoutView(id){
   const s = session(id);
-  if (!s || s.deleted) return go('heute');
+  if (!s || s.deleted) return go('start');
   const day = dayOf(s.day), [d,t] = count(s);
   view.innerHTML = `
-  <header class="sticky"><a class="icon" href="#heute" aria-label="Zurück">‹</a>
-    <div class="grow"><small>Zyklus ${+s.cycle} · Woche ${+s.week} · ${de(s.date)}</small><h1>${esc(day?.name ?? s.day)}</h1></div>
+  <header class="sticky"><a class="icon" href="#start" aria-label="Zurück">‹</a>
+    <div class="grow"><small>${wd(s.date)} ${de(s.date)} · Z${+s.cycle} W${+s.week}</small><h1>${esc(day?.name ?? s.day)}</h1></div>
     <div class="pill">${d}/${t}</div><div class="bar"><i style="width:${100*d/t}%"></i></div></header>
   ${s.ex.map((e,i) => {
     const last = lastSets(e.name, s.id);
@@ -59,7 +60,7 @@ function workoutView(id){
     const time = e.sets[0].sec != null;
     return `<section class="card" data-ex="${i}">
       <div class="row"><h2 class="grow">${esc(e.name)}</h2><button class="ghost" data-act="all">Alle ✓</button></div>
-      <p class="muted">${last ? `Zuletzt ${de(last.date)}: ${[best.kg ? fmt(best.kg)+' kg' : '', best.sec != null ? best.sec+' s' : best.reps != null ? best.reps+' Wdh' : ''].filter(Boolean).join(' × ') || 'erledigt'}` : 'Noch kein früherer Eintrag'}</p>
+      <p class="muted">${last ? `Zuletzt ${wd(last.date)} ${de(last.date)}: ${[best.kg ? fmt(best.kg)+' kg' : '', best.sec != null ? best.sec+' s' : best.reps != null ? best.reps+' Wdh' : ''].filter(Boolean).join(' × ') || 'erledigt'}` : 'Noch kein früherer Eintrag'}</p>
       <div class="set head"><span>Satz</span><span>${time?'Sek.':'Wdh'}</span><span>kg</span><span></span></div>
       ${e.sets.map((x,j) => `<div class="set ${x.done?'done':''} ${x.pct===100?'top':''}" data-set="${j}">
         <span class="idx">${j+1}${x.pct?`<em>${x.pct}%</em>`:''}</span>
@@ -68,13 +69,13 @@ function workoutView(id){
         <button class="check" data-act="done" aria-pressed="${x.done}" aria-label="Satz ${j+1} erledigt">✓</button></div>`).join('')}
     </section>`;}).join('')}
   <div class="card row"><div class="grow"><small>Volumen</small><b class="big">${fmt(Math.round(vol(s)))} kg</b></div>
-    <a class="btn" href="#heute">Fertig</a></div>
+    <a class="btn" href="#start">Fertig</a></div>
   ${data.sessions[s.id] ? '<button class="ghost danger" data-act="delete">Training löschen</button>' : ''}`;
 
   view.onclick = ev => {
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
-    if (act === 'delete') { if (confirm('Dieses Training löschen?')) { data.sessions[s.id] = {id:s.id, deleted:true, date:s.date, updatedAt:Date.now()}; save(); go('heute'); } return; }
+    if (act === 'delete') { if (confirm('Dieses Training löschen?')) { data.sessions[s.id] = {id:s.id, deleted:true, date:s.date, updatedAt:Date.now()}; save(); go('start'); } return; }
     const e = s.ex[b.closest('[data-ex]').dataset.ex];
     const j = +b.closest('[data-set]')?.dataset.set;
     if (act === 'all') { const v = !e.sets.every(x=>x.done); e.sets.forEach(x => x.done = v); }
@@ -105,35 +106,62 @@ function open(dayKey){
   if (!s) s = draft = build(dayOf(dayKey));
   go('training/' + s.id);
 }
-function dayCard(d, highlight){
-  const s = current(d.key), c = s ? count(s) : [0, d.ex.reduce((a,e)=>a+e.sets.length,0)];
-  return `<button class="card day ${highlight?'today':''}" data-day="${d.key}">
-    <div class="row"><div class="grow"><small>${highlight?'Heute · ':''}${d.name}</small><h2>${d.focus}</h2></div>
-    <div class="pill">${c[0]===c[1]?'✓':c[0]+'/'+c[1]}</div></div>
-    <p class="muted">${d.ex.map(e=>e.name).join(' · ')}</p>
-    <div class="bar"><i style="width:${100*c[0]/c[1]}%"></i></div></button>`;
-}
-function weekStepper(){
-  const {week,cycle} = data.settings;
-  return `<div class="card row"><button class="icon" data-week="-1" aria-label="Woche zurück">‹</button>
-    <div class="grow center"><small>Zyklus ${+cycle}</small><b class="big">Woche ${+week} · ${fmt(WEEK_PCT[week])} %${week===4?' (Deload)':''}</b></div>
-    <button class="icon" data-week="1" aria-label="Woche vor">›</button></div>`;
+const dayState = d => { const s = current(d.key); return s && started(s) ? {s, n:count(s)} : {s:null, n:[0, d.ex.reduce((a,e)=>a+e.sets.length,0)]}; };
+// Heute angefangenes Training fortsetzen, sonst der erste Tag der Woche ohne Eintrag.
+function nextDay(){
+  return DAYS.find(d => { const {s,n} = dayState(d); return s && s.date === iso() && n[0] < n[1]; })
+    || DAYS.find(d => !dayState(d).s) || null;
 }
 function setWeek(w){ data.settings.week = Math.min(8, Math.max(1,w)); data.settings.updatedAt = Date.now(); save(); }
-function todayView(){
-  const today = DAYS.find(d => d.wd === new Date().getDay());
-  const {week} = data.settings;
-  const allDone = DAYS.every(d => { const s = current(d.key); return s && count(s)[0] === count(s)[1]; });
-  view.innerHTML = `<header><div class="grow"><small>${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</small><h1>${today?'Heute trainieren':'Ruhetag'}</h1></div></header>
-    ${weekStepper()}
-    ${allDone && week < 8 ? '<button class="btn wide" data-week="1">Woche geschafft, weiter</button>' : ''}
-    ${week === 8 ? '<a class="btn wide" href="#zyklus">Neuen Zyklus starten</a>' : ''}
-    ${today ? dayCard(today,true) + '<h3>Andere Tage</h3>' : ''}
-    ${DAYS.filter(d=>d!==today).map(d=>dayCard(d)).join('')}`;
+function sessionRow(s){
+  const [a,b] = count(s);
+  return `<a class="item" href="#training/${s.id}"><div class="date"><b>${s.date.slice(8)}.${s.date.slice(5,7)}.</b><span>${wd(s.date)}</span></div>
+    <div class="grow"><b>${esc(dayOf(s.day)?.name ?? s.day)}</b> · ${esc(dayOf(s.day)?.focus ?? '')}<br><span class="muted">${a}/${b} Sätze · ${fmt(Math.round(vol(s)))} kg</span></div><span class="chev">›</span></a>`;
+}
+function startView(){
+  const {week,cycle,oneRm} = data.settings, next = nextDay();
+  const hist = sessions().filter(started).reverse();
+  const cur = next && dayState(next);
+  view.innerHTML = `<div class="hero"><h1><img src="logo.jpg" alt="NorriStrong" width="900" height="738"></h1>
+      <small>${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small></div>
+    <section class="card today"><small>Training heute</small>
+      ${next ? `<h2 class="xl">${next.name}</h2><p>${next.focus}</p><p class="muted">${next.ex.map(e=>e.name).join(' · ')}</p>
+        <button class="btn wide" data-day="${next.key}">${cur.s ? `Weitermachen (${cur.n[0]}/${cur.n[1]})` : 'Training starten'}</button>`
+      : `<h2 class="xl">Woche geschafft</h2>${week<8 ? '<button class="btn wide" data-week="1">Weiter zur nächsten Woche</button>' : '<a class="btn wide" href="#zyklus">Neuen Zyklus starten</a>'}`}
+      <div class="days">${DAYS.map((d,i) => { const {s,n} = dayState(d); return `<button data-day="${d.key}" class="${s?(n[0]===n[1]?'full':'part'):''} ${d===next?'sel':''}" aria-label="${d.name} öffnen">Tag ${i+1}${s&&n[0]===n[1]?' ✓':''}</button>`; }).join('')}</div>
+    </section>
+    <section class="card"><small>Aktueller Zyklus und Woche</small>
+      <div class="row"><button class="icon" data-week="-1" aria-label="Woche zurück">‹</button>
+        <div class="grow center"><b class="xl">Woche ${+week}</b><span class="muted">Zyklus ${+cycle} · ${fmt(WEEK_PCT[week])} %${week===4?' Deload':''}</span></div>
+        <button class="icon" data-week="1" aria-label="Woche vor">›</button></div>
+      <div class="weeks">${[1,2,3,4,5,6,7,8].map(w=>`<i class="${w<week?'past':w===week?'now':''}"></i>`).join('')}</div>
+      ${week===8 && next ? '<a class="btn wide alt" href="#zyklus">Neuen Zyklus starten</a>' : ''}</section>
+    <a class="card link" href="#max"><div class="row"><small class="grow">Aktuelle Max-Werte (1RM)</small><span class="chev">›</span></div>
+      <div class="maxes">${Object.entries(LIFTS).map(([k,l])=>`<div><span>${l[0]}</span><b>${fmt(oneRm[k])}<em> kg</em></b></div>`).join('')}</div></a>
+    <section class="card"><div class="row"><small class="grow">Historie</small>${hist.length?'<a class="more" href="#historie">Alle ›</a>':''}</div>
+      ${hist.slice(0,3).map(sessionRow).join('') || '<p class="muted">Noch keine Trainings eingetragen.</p>'}</section>
+    <div class="reveal"></div>`;
   view.onclick = ev => {
-    const w = ev.target.closest('[data-week]'); if (w) { setWeek(data.settings.week + +w.dataset.week); return todayView(); }
+    const w = ev.target.closest('[data-week]'); if (w) { setWeek(data.settings.week + +w.dataset.week); return keepScroll(startView); }
     const d = ev.target.closest('[data-day]'); if (d) open(d.dataset.day);
   };
+}
+function historyView(){
+  const hist = sessions().filter(started).reverse();
+  const cycles = [...new Set(hist.map(s=>s.cycle))].sort((a,b)=>b-a);
+  view.innerHTML = `<header><a class="icon" href="#start" aria-label="Zurück">‹</a><div class="grow"><small>${hist.length} Trainings</small><h1>Historie</h1></div></header>
+    ${cycles.map(c => `<h3>Zyklus ${+c}</h3><section class="card">${hist.filter(s=>s.cycle===c).map(sessionRow).join('')}</section>`).join('') || '<section class="card"><p class="muted">Noch keine Trainings eingetragen.</p></section>'}`;
+}
+function maxView(){
+  const s = data.settings;
+  const best = name => Math.max(0, ...sessions().flatMap(x=>x.ex.filter(e=>e.name===name).flatMap(doneSets)).map(e1rm));
+  view.innerHTML = `<header><a class="icon" href="#start" aria-label="Zurück">‹</a><div class="grow"><small>Woche ${+s.week} · ${fmt(WEEK_PCT[s.week])} %</small><h1>Max-Werte</h1></div></header>
+    ${Object.entries(LIFTS).map(([k,l]) => { const b = Math.round(best(l[0])*2)/2; return `<section class="card"><h2>${l[0]}</h2>
+      <label>1RM (kg)<input inputmode="decimal" data-rm="${k}" value="${fmt(s.oneRm[k])}"></label>
+      <p class="muted">Topsatz diese Woche: <b>${fmt(planKg(k,s.week,100))} kg</b>${b?`<br>Bestes geschätztes 1RM aus Trainings: ${fmt(b)} kg`:''}</p></section>`; }).join('')}
+    <a class="btn wide" href="#zyklus">Neuen Zyklus starten</a>`;
+  view.onchange = ev => { const t = ev.target; if (!t.dataset.rm) return; const v = num(t.value);
+    if (v) { s.oneRm[t.dataset.rm] = v; s.updatedAt = Date.now(); save(); } keepScroll(maxView); };
 }
 function weekView(){
   const {cycle} = data.settings;
@@ -144,7 +172,7 @@ function weekView(){
     return `<td class="${p===100?'c2':'c1'}"><a href="#training/${s.id}" title="${d.name}, Woche ${w}: ${a} von ${b} Sätzen">${p===100?'✓':p+'%'}</a></td>`;
   };
   view.innerHTML = `<header><div class="grow"><small>Zyklus ${+cycle}</small><h1>Wochenübersicht</h1></div></header>
-    <div class="card scroll"><table class="grid"><tr><th>Woche</th>${DAYS.map(d=>`<th>${d.name.slice(0,2)}</th>`).join('')}</tr>
+    <div class="card scroll"><table class="grid"><tr><th>Woche</th>${DAYS.map(d=>`<th>${d.name}</th>`).join('')}</tr>
     ${[1,2,3,4,5,6,7,8].map(w => `<tr class="${w===data.settings.week?'now':''}"><th>${w} <em>${fmt(WEEK_PCT[w])}%</em></th>${DAYS.map(d=>cell(d,w)).join('')}</tr>`).join('')}</table></div>
     <h3>Topgewichte je Woche (kg)</h3>
     <div class="card scroll"><table><tr><th>Woche</th>${Object.values(LIFTS).map(l=>`<th>${l[0]}</th>`).join('')}</tr>
@@ -205,10 +233,13 @@ function moreView(){
   const s = data.settings;
   const logs = Object.values(data.arm).filter(a=>!a.deleted).sort((a,b)=>b.date.localeCompare(a.date)||b.updatedAt-a.updatedAt);
   view.innerHTML = `<header><div class="grow"><small>Einstellungen und Werkzeuge</small><h1>Mehr</h1></div></header>
-  <section class="card"><h2>1RM (kg)</h2>${Object.entries(LIFTS).map(([k,l])=>`<label>${l[0]}<input inputmode="decimal" data-rm="${k}" value="${fmt(s.oneRm[k])}"></label>`).join('')}
+  <section class="card"><h2>Zyklus und Anzeige</h2><a class="btn wide alt" href="#max">Max-Werte bearbeiten</a>
+    <label>Schriftgröße<select id="size">${[[16,'Normal'],[18,'Groß'],[20,'Sehr groß']].map(([v,n])=>`<option value="${v}" ${v===textSize()?'selected':''}>${n}</option>`).join('')}</select></label>
     <label>Zyklus<input inputmode="numeric" id="cycle" value="${+s.cycle}"></label>
     <label>Gewichte runden auf<select id="round">${[0.5,1,1.25,2.5].map(v=>`<option value="${v}" ${v===s.round?'selected':''}>${fmt(v)} kg</option>`).join('')}</select></label>
     <a class="btn wide" href="#zyklus">Neuen Zyklus starten</a></section>
+  <section class="card"><h2>Hintergrund</h2><label class="btn wide alt">Eigenes Foto wählen<input type="file" id="bg" accept="image/*" hidden></label>
+    ${localStorage.getItem('norristrong.bg') ? '<button class="btn wide alt" data-act="bgoff">Standard-Hintergrund verwenden</button>' : ''}</section>
   <section class="card"><h2>1RM-Rechner</h2><label>Gewicht (kg)<input inputmode="decimal" id="cw"></label><label>Wiederholungen (1–12)<input inputmode="numeric" id="cr" value="5"></label><p id="cres" class="big">–</p></section>
   <section class="card"><h2>Armwrestling</h2><div class="filters"><select id="at" aria-label="Technik">${ARM.map(a=>`<option>${a}</option>`).join('')}</select></div>
     <label>Gewicht (kg)<input inputmode="decimal" id="aw"></label><label>Wiederholungen<input inputmode="numeric" id="ar"></label><label>Dauer (Min.)<input inputmode="numeric" id="ad"></label><label>Gegner / Notiz<input id="an"></label>
@@ -223,11 +254,13 @@ function moreView(){
     if (del) { if (confirm('Eintrag löschen?')) { data.arm[del.dataset.del] = {id:del.dataset.del, deleted:true, date:iso(), updatedAt:Date.now()}; save(); keepScroll(moreView); } return; }
     const a = ev.target.closest('[data-act]')?.dataset.act;
     if (a === 'arm') { const id = uid(); data.arm[id] = {id, date:iso(), technique:$('#at').value, kg:num($('#aw').value), reps:num($('#ar').value), min:num($('#ad').value), note:$('#an').value.trim(), updatedAt:Date.now()}; save(); keepScroll(moreView); }
+    if (a === 'bgoff') { localStorage.removeItem('norristrong.bg'); applyLook(); keepScroll(moreView); }
     if (a === 'export') { download(`NorriStrong_${iso()}.xlsx`, exportXlsx(data)); localStorage.setItem('norristrong.export', Date.now()); keepScroll(moreView); }
   };
   view.onchange = async ev => {
     const t = ev.target;
-    if (t.dataset.rm) { const v = num(t.value); if (v) { s.oneRm[t.dataset.rm] = v; s.updatedAt = Date.now(); save(); } else t.value = fmt(s.oneRm[t.dataset.rm]); }
+    if (t.id === 'size') { localStorage.setItem('norristrong.size', t.value); applyLook(); }
+    if (t.id === 'bg' && t.files[0]) { try { await setBackground(t.files[0]); applyLook(); keepScroll(moreView); } catch { alert('Das Bild konnte nicht übernommen werden.'); } }
     if (t.id === 'cycle') { s.cycle = Math.max(1, Math.round(num(t.value)||1)); s.updatedAt = Date.now(); save(); }
     if (t.id === 'round') { s.round = +t.value; s.updatedAt = Date.now(); save(); }
     if (t.id === 'cw' || t.id === 'cr') { const w = num($('#cw').value), r = Math.min(12, Math.max(1, Math.round(num($('#cr').value)||1)));
@@ -245,7 +278,7 @@ function moreView(){
 function cycleView(){
   const s = data.settings;
   const best = name => Math.max(0, ...sessions().filter(x=>x.cycle===s.cycle).flatMap(x=>x.ex.filter(e=>e.name===name).flatMap(doneSets)).map(e1rm));
-  view.innerHTML = `<header><a class="icon" href="#heute" aria-label="Zurück">‹</a><div class="grow"><small>Zyklus ${+s.cycle} abschließen</small><h1>Neuer Zyklus ${s.cycle+1}</h1></div></header>
+  view.innerHTML = `<header><a class="icon" href="#start" aria-label="Zurück">‹</a><div class="grow"><small>Zyklus ${+s.cycle} abschließen</small><h1>Neuer Zyklus ${s.cycle+1}</h1></div></header>
     <section class="card"><p class="muted">Neue 1RM-Werte eintragen. Der Plan beginnt wieder bei Woche 1.</p>
     ${Object.entries(LIFTS).map(([k,l])=>{const b = Math.round(best(l[0])*2)/2; return `<label>${l[0]} <span class="muted">bisher ${fmt(s.oneRm[k])}${b?', geschätzt '+fmt(b):''}</span><input inputmode="decimal" data-new="${k}" value="${fmt(s.oneRm[k])}"></label>`;}).join('')}
     <button class="btn wide" data-act="start">Zyklus ${s.cycle+1} starten</button></section>`;
@@ -254,7 +287,7 @@ function cycleView(){
     if (!ev.target.closest('[data-act="start"]')) return;
     const vals = [...view.querySelectorAll('[data-new]')].map(i => [i.dataset.new, num(i.value)]);
     if (vals.some(v => !v[1])) return alert('Bitte für jede Übung einen Wert eintragen.');
-    Object.assign(s.oneRm, Object.fromEntries(vals)); s.cycle++; s.week = 1; s.updatedAt = Date.now(); save(); go('heute');
+    Object.assign(s.oneRm, Object.fromEntries(vals)); s.cycle++; s.week = 1; s.updatedAt = Date.now(); save(); go('start');
   };
 }
 
@@ -274,7 +307,7 @@ function fromCsv(text){
   const found = {};
   rows.forEach(r => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r[D])) throw new Error('Unerwartetes Datum: '+r[D]);
-    const day = DAYS.find(d=>d.name===r[T]); if (!day) throw new Error('Unbekannter Tag: '+r[T]);
+    const day = dayByName(r[T]); if (!day) throw new Error('Unbekannter Tag: '+r[T]);
     const id = `csv-${r[D]}-${day.key}-${+r[Z]}-${+r[W]}`;
     const s = found[id] ||= {id, date:r[D], day:day.key, cycle:+r[Z], week:+r[W], updatedAt:1, ex:[]};
     let e = s.ex.at(-1);
@@ -294,16 +327,30 @@ function download(name, blob){
 }
 
 // ---------- Navigation ----------
-const routes = {heute:todayView, woche:weekView, fortschritt:progressView, mehr:moreView, zyklus:cycleView};
+const textSize = () => +localStorage.getItem('norristrong.size') || 18;
+function applyLook(){
+  document.documentElement.style.fontSize = textSize() + 'px';
+  const bg = localStorage.getItem('norristrong.bg');
+  document.getElementById('backdrop').style.backgroundImage = bg ? `linear-gradient(#111113c0,#111113e6), url(${bg})` : '';
+}
+// Eigenes Foto verkleinern, damit es in den Gerätespeicher passt.
+async function setBackground(file){
+  const img = await createImageBitmap(file), f = Math.min(1, 1400/Math.max(img.width,img.height));
+  const c = Object.assign(document.createElement('canvas'), {width:Math.round(img.width*f), height:Math.round(img.height*f)});
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  localStorage.setItem('norristrong.bg', c.toDataURL('image/jpeg', .75));
+}
+const routes = {start:startView, woche:weekView, fortschritt:progressView, mehr:moreView, zyklus:cycleView, max:maxView, historie:historyView};
 function go(r){ if (location.hash === '#'+r) render(); else location.hash = r; }
 function render(){
   const [r,id] = location.hash.slice(1).split('/');
   view.onclick = view.onchange = null;
-  if (r === 'training') workoutView(id); else (routes[r] || todayView)();
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#'+(routes[r]?r:'heute')));
+  if (r === 'training') workoutView(id); else (routes[r] || startView)();
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#'+(routes[r] ? (['max','historie','zyklus'].includes(r) ? 'start' : r) : 'start')));
 }
 addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 addEventListener('storage', ev => { if (ev.key === 'norristrong.data.v1') location.reload(); }); // zweiter Tab hat gespeichert
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+applyLook();
 render();

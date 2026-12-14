@@ -1,9 +1,9 @@
 // Aufbau der Austauschdatei und Zusammenführen beim Einlesen.
-import {DAYS, LIFTS} from './plan.js';
+import {DAYS, LIFTS, dayByName} from './plan.js';
 import {writeXlsx, readXlsx} from './xlsx.js';
 import {uid} from './store.js';
 
-const TRAINING = ['Datum','Tag','Zyklus','Woche','Übung','Satz','Wdh','kg','Sekunden','Erledigt','Volumen','Soll_Wdh','Soll_kg','Prozent','Gruppe','ID','Geändert'];
+const TRAINING = ['Datum','Wochentag','Tag','Zyklus','Woche','Übung','Satz','Wdh','kg','Sekunden','Erledigt','Volumen','Soll_Wdh','Soll_kg','Prozent','Gruppe','ID','Geändert'];
 const ARM = ['Datum','Technik','kg','Wdh','Minuten','Notiz','ID','Geändert'];
 
 export function exportXlsx(data){
@@ -11,8 +11,8 @@ export function exportXlsx(data){
   Object.values(data.sessions).filter(s => !s.deleted && s.ex.some(e => e.sets.some(x => x.done)))
     .sort((a,b) => a.date.localeCompare(b.date)).forEach(s => s.ex.forEach(e => e.sets.forEach((x,i) => {
       const r = training.length + 1;
-      training.push([{date:s.date}, DAYS.find(d=>d.key===s.day)?.name ?? s.day, s.cycle, s.week, e.name, i+1, x.reps, x.kg, x.sec, x.done?'ja':'nein',
-        {f:`IF(J${r}="ja",N(G${r})*N(H${r}),0)`, v: x.done ? (x.reps||0)*(x.kg||0) : 0}, x.pReps, x.pKg, x.pct, e.group, s.id, s.updatedAt]);
+      training.push([{date:s.date}, new Date(s.date+'T12:00').toLocaleDateString('de-DE',{weekday:'long'}), DAYS.find(d=>d.key===s.day)?.name ?? s.day, s.cycle, s.week, e.name, i+1, x.reps, x.kg, x.sec, x.done?'ja':'nein',
+        {f:`IF(K${r}="ja",N(H${r})*N(I${r}),0)`, v: x.done ? (x.reps||0)*(x.kg||0) : 0}, x.pReps, x.pKg, x.pct, e.group, s.id, s.updatedAt]);
     })));
   const st = data.settings;
   const settings = [['Einstellung','Wert'], ...Object.entries(LIFTS).map(([k,l]) => ['1RM '+l[0], st.oneRm[k]]),
@@ -45,7 +45,7 @@ export async function importXlsx(buffer, data){
   const sheets = await readXlsx(buffer);
   const found = {}, byKey = {};
   table(sheets,'Training',['Datum','Tag','Zyklus','Woche','Übung']).forEach(o => at('Training', o, () => {
-    const d = date(o.Datum), day = DAYS.find(x => x.name === String(o.Tag).trim());
+    const d = date(o.Datum), day = dayByName(o.Tag);
     if (!day) throw new Error(`Unbekannter Tag: "${o.Tag}"`);
     const cycle = num(o.Zyklus), week = num(o.Woche);
     if (!cycle || !week) throw new Error('Zyklus oder Woche fehlt.');

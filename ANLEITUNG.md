@@ -41,5 +41,13 @@ Wurde ein Training nach dem Export auch in der App geändert, gilt der Stand der
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
 Armwrestling-Einträge sind in dieser CSV nicht enthalten. 1RM, Zyklus und Woche bitte selbst setzen.
 
+## Aussehen
+Mehr → Schriftgröße (Normal, Groß, Sehr groß) und Hintergrund (eigenes Foto).
+
+## Neue Version hochladen
+Wenn sich das App-Symbol nicht ändert: App deinstallieren und neu installieren. Vorher als Excel exportieren.
+Die Dateien im GitHub-Repository ersetzen, dann die App auf dem Handy einmal schließen und neu öffnen
+(bei Bedarf zweimal). Deine Einträge bleiben erhalten.
+
 ## Plan ändern
 Übungen, Sätze und Wochenprozente stehen in `plan.js`.
