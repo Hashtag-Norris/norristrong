@@ -14,10 +14,8 @@ export function normalize(d){
   const f = fresh();
   return {version:1, settings:{...f.settings, ...d.settings, oneRm:{...f.settings.oneRm, ...d.settings.oneRm}}, sessions:d.sessions, arm:d.arm||{}};
 }
-const listeners = [];
-export const onChange = fn => listeners.push(fn);
 export function persist(){ localStorage.setItem(KEY, JSON.stringify(data)); }
-export function save(){ persist(); listeners.forEach(f=>f()); }
+export const save = persist;
 // Zusammenführen zweier Stände: je Eintrag gewinnt die neuere Änderung; Löschungen bleiben als Markierung erhalten.
 export function merge(a, b){
   const pick = (x={}, y={}) => { const out = {...x}; for (const [id,v] of Object.entries(y)) if (!out[id] || v.updatedAt > out[id].updatedAt) out[id] = v; return out; };

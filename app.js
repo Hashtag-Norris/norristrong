@@ -1,6 +1,6 @@
 import {DAYS, LIFTS, GROUPS, WEEK_PCT} from './plan.js';
-import {data, save, persist, replace, merge, normalize, onChange, uid} from './store.js';
-import * as od from './onedrive.js';
+import {data, save, replace, merge, uid} from './store.js';
+import {exportXlsx, importXlsx} from './excel.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -214,37 +214,31 @@ function moreView(){
     <label>Gewicht (kg)<input inputmode="decimal" id="aw"></label><label>Wiederholungen<input inputmode="numeric" id="ar"></label><label>Dauer (Min.)<input inputmode="numeric" id="ad"></label><label>Gegner / Notiz<input id="an"></label>
     <button class="btn wide" data-act="arm">Eintragen</button>
     ${logs.slice(0,15).map(a=>`<div class="row log"><div class="grow"><b>${esc(a.technique)}</b><br><span class="muted">${de(esc(a.date))}${a.kg?' · '+fmt(a.kg)+' kg':''}${a.reps?' × '+fmt(a.reps):''}${a.min?' · '+fmt(a.min)+' Min.':''}${a.note?' · '+esc(a.note):''}</span></div><button class="ghost" data-del="${esc(a.id)}" aria-label="Eintrag löschen">✕</button></div>`).join('')}</section>
-  <section class="card"><h2>OneDrive</h2><p class="muted">${od.connected() ? esc(od.status.msg || 'Verbunden') : 'Nicht verbunden. Die Daten liegen nur auf diesem Gerät.'}</p>
-    <label class="col">Client-ID (siehe Anleitung)<input id="client" value="${esc(od.clientId())}" autocomplete="off" spellcheck="false"></label>
-    ${od.connected() ? '<button class="btn wide" data-act="sync">Jetzt abgleichen</button><button class="ghost" data-act="off">Verbindung trennen</button>' : '<button class="btn wide" data-act="on">Mit OneDrive verbinden</button>'}</section>
-  <section class="card"><h2>Daten</h2><button class="btn wide alt" data-act="backup">Sicherung speichern (JSON)</button>
-    <button class="btn wide alt" data-act="csv">Historie als CSV für Excel</button>
-    <label class="btn wide alt">Sicherung oder alte CSV einlesen<input type="file" id="file" accept=".json,.csv" hidden></label></section>`;
+  <section class="card"><h2>Excel Export / Import</h2><p class="muted">Die Daten liegen nur auf diesem Gerät. ${lastExport()}</p>
+    <button class="btn wide" data-act="export">Als Excel exportieren</button>
+    <label class="btn wide alt">Excel einlesen<input type="file" id="file" accept=".xlsx" hidden></label>
+    <label class="btn wide alt">CSV aus der alten App einlesen<input type="file" id="oldcsv" accept=".csv" hidden></label></section>`;
   view.onclick = async ev => {
     const del = ev.target.closest('[data-del]');
     if (del) { if (confirm('Eintrag löschen?')) { data.arm[del.dataset.del] = {id:del.dataset.del, deleted:true, date:iso(), updatedAt:Date.now()}; save(); keepScroll(moreView); } return; }
     const a = ev.target.closest('[data-act]')?.dataset.act;
     if (a === 'arm') { const id = uid(); data.arm[id] = {id, date:iso(), technique:$('#at').value, kg:num($('#aw').value), reps:num($('#ar').value), min:num($('#ad').value), note:$('#an').value.trim(), updatedAt:Date.now()}; save(); keepScroll(moreView); }
-    if (a === 'on') { od.setClientId($('#client').value); od.connect().catch(e=>alert(e.message)); }
-    if (a === 'off') { od.disconnect(); keepScroll(moreView); }
-    if (a === 'sync') { await od.sync(); keepScroll(moreView); }
-    if (a === 'backup') download(`norristrong_${iso()}.json`, JSON.stringify(data), 'application/json');
-    if (a === 'csv') download(`trainingsplan_${iso()}.csv`, '﻿'+toCsv(), 'text/csv');
+    if (a === 'export') { download(`NorriStrong_${iso()}.xlsx`, exportXlsx(data)); localStorage.setItem('norristrong.export', Date.now()); keepScroll(moreView); }
   };
   view.onchange = async ev => {
     const t = ev.target;
     if (t.dataset.rm) { const v = num(t.value); if (v) { s.oneRm[t.dataset.rm] = v; s.updatedAt = Date.now(); save(); } else t.value = fmt(s.oneRm[t.dataset.rm]); }
     if (t.id === 'cycle') { s.cycle = Math.max(1, Math.round(num(t.value)||1)); s.updatedAt = Date.now(); save(); }
     if (t.id === 'round') { s.round = +t.value; s.updatedAt = Date.now(); save(); }
-    if (t.id === 'client') od.setClientId(t.value);
     if (t.id === 'cw' || t.id === 'cr') { const w = num($('#cw').value), r = Math.min(12, Math.max(1, Math.round(num($('#cr').value)||1)));
       $('#cres').textContent = w ? `1RM ≈ ${fmt(rnd(r===1 ? w : (w*(1+r/30) + w*36/(37-r))/2))} kg` : '–'; }
-    if (t.id === 'file' && t.files[0]) {
-      try { const text = await t.files[0].text();
-        if (t.files[0].name.toLowerCase().endsWith('.csv')) alert(`${fromCsv(text)} Trainings übernommen.`);
-        else { replace(merge(data, normalize(JSON.parse(text)))); alert('Sicherung eingelesen.'); }
+    if ((t.id === 'file' || t.id === 'oldcsv') && t.files[0]) {
+      try {
+        if (t.id === 'oldcsv') alert(`${fromCsv(await t.files[0].text())} Trainings übernommen.`);
+        else { const {data:next, result:r} = await importXlsx(await t.files[0].arrayBuffer(), data); replace(next);
+          alert(`Eingelesen: ${r.neu} neu, ${r.geaendert} geändert${r.behalten ? `, ${r.behalten} nicht übernommen (in der App neuer)` : ''}.`); }
         save(); moreView();
-      } catch(e) { alert('Einlesen fehlgeschlagen: ' + e.message); }
+      } catch(e) { alert('Einlesen fehlgeschlagen: ' + e.message); t.value = ''; }
     }
   };
 }
@@ -264,14 +258,7 @@ function cycleView(){
   };
 }
 
-// ---------- CSV (Format wie in der bisherigen App) ----------
-function toCsv(){
-  const q = v => /[;"\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v;
-  const rows = ['Datum;Tag;Zyklus;Woche;Übung;Kategorie;Satz;Soll_Wdh;Soll_Gewicht;Ist_Wdh;Ist_Gewicht;Sekunden;Erledigt;Volumen;Working_Set'];
-  sessions().filter(s=>count(s)[0]).forEach(s => s.ex.forEach(e => e.sets.forEach((x,i) => rows.push(
-    [s.date, dayOf(s.day)?.name ?? s.day, s.cycle, s.week, q(e.name), e.group, i+1, x.pReps??'', fmt(x.pKg), x.reps??'', fmt(x.kg), x.sec??'', x.done?'ja':'nein', fmt(x.done?(x.kg||0)*(x.reps||0):0), x.pct===100?'ja':'nein'].join(';')))));
-  return rows.join('\r\n');
-}
+// ---------- Import der CSV aus der bisherigen App ----------
 function parseCsv(t){
   const rows=[[]]; let c='', q=false;
   for (let i=0;i<t.length;i++){ const ch=t[i];
@@ -298,11 +285,15 @@ function fromCsv(text){
   replace(merge(data, {...data, sessions:found, arm:{}}));
   return Object.keys(found).length;
 }
-function download(name, text, type){
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+function lastExport(){
+  const t = +localStorage.getItem('norristrong.export');
+  return t ? `Letzter Export: ${new Date(t).toLocaleDateString('de-DE')}.` : 'Noch nie exportiert.';
+}
+function download(name, blob){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
 }
 
-// ---------- Navigation & Abgleich ----------
+// ---------- Navigation ----------
 const routes = {heute:todayView, woche:weekView, fortschritt:progressView, mehr:moreView, zyklus:cycleView};
 function go(r){ if (location.hash === '#'+r) render(); else location.hash = r; }
 function render(){
@@ -312,22 +303,7 @@ function render(){
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#'+(routes[r]?r:'heute')));
 }
 addEventListener('hashchange', () => { render(); scrollTo(0,0); });
-let timer;
-const syncSoon = (ms=3000) => { clearTimeout(timer); timer = setTimeout(syncNow, ms); };
-async function syncNow(){
-  const before = JSON.stringify(data);
-  await od.sync();
-  // nur neu zeichnen, wenn Neues ankam und gerade nicht getippt wird
-  if (JSON.stringify(data) !== before && !['INPUT','SELECT'].includes(document.activeElement?.tagName)) keepScroll(render);
-}
-od.onStatus(() => { const el = $('#sync'); const {state,msg} = od.status; el.hidden = !['auth','error','offline'].includes(state); el.textContent = msg; });
-$('#sync').onclick = () => od.status.state === 'auth' ? od.connect() : syncNow();
-onChange(() => syncSoon());
-addEventListener('online', () => syncSoon(0));
-document.addEventListener('visibilitychange', () => syncSoon(0));
-addEventListener('storage', () => location.reload()); // zweiter Tab hat gespeichert
+addEventListener('storage', ev => { if (ev.key === 'norristrong.data.v1') location.reload(); }); // zweiter Tab hat gespeichert
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-await od.handleRedirect();
 render();
-syncNow();

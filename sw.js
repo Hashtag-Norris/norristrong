@@ -1,6 +1,6 @@
 // Netz zuerst (damit Updates ankommen), sonst Zwischenspeicher (offline).
-const CACHE = 'norristrong-v1';
-const FILES = ['./','index.html','styles.css','app.js','plan.js','store.js','onedrive.js','config.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE = 'norristrong-v2';
+const FILES = ['./','index.html','styles.css','app.js','plan.js','store.js','xlsx.js','excel.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

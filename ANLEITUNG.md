@@ -17,32 +17,25 @@ sind damit sichtbar, deine Trainingseinträge nicht.
 
 Danach läuft sie auch ohne Netz.
 
-## 3. OneDrive verbinden (einmalig)
-Voraussetzung: Microsoft verlangt für App-Registrierungen ein "Verzeichnis". Ein reines privates
-Konto hat oft keines. Dann muss man sich zuerst bei Azure anmelden (kostenloses Konto);
-dabei wird in der Regel eine Kreditkarte zur Identitätsprüfung abgefragt. Bitte vorher die
-Bedingungen lesen. Ein vorhandenes Geschäfts- oder Schulkonto geht nur, wenn dessen Admin
-App-Registrierungen erlaubt.
+## 3. Daten sichern und übertragen (Excel)
+Die Einträge liegen nur auf dem jeweiligen Gerät. Es gibt keinen automatischen Abgleich und keine Konten.
 
-1. https://entra.microsoft.com → App-Registrierungen → Neue Registrierung.
-2. Name: `NorriStrong`. Kontotypen: Konten in beliebigen Verzeichnissen **und persönliche Microsoft-Konten**.
-3. Umleitungs-URI: Plattform **Single-Page-Webanwendung (SPA)**, Wert = genau deine App-Adresse,
-   mit `/` am Ende.
-4. API-Berechtigungen → Microsoft Graph → Delegiert: `Files.ReadWrite.AppFolder` und `offline_access`.
-5. Die "Anwendungs-ID (Client)" kopieren.
-6. In der App: Mehr → OneDrive → Client-ID einfügen → "Mit OneDrive verbinden".
-   (Oder die ID in `config.js` eintragen, dann entfällt das Eintippen auf jedem Gerät.)
+1. Auf dem Gerät, auf dem du trainiert hast: Mehr → "Als Excel exportieren".
+   Die Datei `NorriStrong_DATUM.xlsx` landet im Download-Ordner.
+2. Auf das andere Gerät bringen (z. B. selbst in OneDrive ablegen, per USB oder E-Mail).
+3. Dort: Mehr → "Excel einlesen".
 
-Die App darf nur ihren eigenen Ordner unter `Apps` in deinem OneDrive sehen.
-Dort liegt `norristrong.json`.
+**Regelmäßig exportieren:** Das ist auch deine Sicherung. Werden die Browserdaten gelöscht oder
+geht das Handy verloren, sind nicht exportierte Einträge weg.
 
-**Anmeldung:** Microsoft begrenzt die Anmeldung von Web-Apps auf 24 Stunden. Danach erscheint oben
-ein Balken "neu verbinden"; einmal antippen genügt meist, ohne Passwort. Einträge gehen dabei
-nicht verloren, sie liegen bis zum Abgleich auf dem Gerät.
+**Beim Einlesen** wird zusammengeführt: Neues kommt dazu, bei demselben Training gewinnt der
+neuere Stand.
 
-## Ohne OneDrive-Einrichtung
-Mehr → Daten → "Sicherung speichern", die Datei in OneDrive legen und auf dem anderen Gerät
-einlesen. Die Stände werden zusammengeführt, nicht überschrieben.
+**In Excel bearbeiten:** Du kannst im Blatt "Training" Werte ändern (Wdh, kg, Sekunden,
+Erledigt = ja/nein) und im Blatt "Einstellungen" die 1RM-Werte. Als .xlsx speichern und wieder
+einlesen. Überschriften und die Spalten `ID` und `Geändert` nicht anfassen. Trainings löschst du
+in der App; in Excel entfernte Zeilen eines ganzen Trainings bleiben in der App erhalten.
+Wurde ein Training nach dem Export auch in der App geändert, gilt der Stand der App.
 
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
