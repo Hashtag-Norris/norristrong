@@ -32,16 +32,30 @@ function lastSets(name, exceptId){
   }
   return null;
 }
+// Übungen eines Tages: feste aus plan.js plus eigene (data.custom)
+const customs = dk => Object.values(data.custom).filter(c => !c.deleted && c.day === dk).sort((a,b) => a.created - b.created);
+const toPlan = c => ({name:c.name, group:c.group, cid:c.id, sets:Array.from({length:c.n}, () => ({reps:c.reps, sec:c.sec, kg:c.kg}))});
+const dayEx = d => [...d.ex, ...customs(d.key).map(toPlan)];
+function mkEx(e, week){
+  const last = e.lift ? null : lastSets(e.name);
+  return {name:e.name, group:e.group, ...(e.cid ? {cid:e.cid} : {}), sets:e.sets.map((p,i) => {
+    const prev = last && (last.sets[i] || last.sets.at(-1));
+    const kg = e.lift ? planKg(e.lift, week, p.pct) : p.kg ?? prev?.kg ?? null;
+    return {kg, reps: p.reps ?? prev?.reps ?? null, sec: p.sec ?? null, pct:p.pct ?? null, pReps:p.reps ?? null, pKg: e.lift ? kg : null, done:false};
+  })};
+}
 function build(day){
   const {week, cycle} = data.settings;
-  return {id:uid(), date:iso(), day:day.key, week, cycle, updatedAt:Date.now(), ex: day.ex.map(e => {
-    const last = e.lift ? null : lastSets(e.name);
-    return {name:e.name, group:e.group, sets:e.sets.map((p,i) => {
-      const prev = last && (last.sets[i] || last.sets.at(-1));
-      const kg = e.lift ? planKg(e.lift, week, p.pct) : prev?.kg ?? null;
-      return {kg, reps: p.reps ?? prev?.reps ?? null, sec: p.sec ?? null, pct:p.pct ?? null, pReps:p.reps ?? null, pKg: e.lift ? kg : null, done:false};
-    })};
-  })};
+  return {id:uid(), date:iso(), day:day.key, week, cycle, updatedAt:Date.now(), ex: dayEx(day).map(e => mkEx(e, week))};
+}
+// Neu angelegte Übungen erscheinen auch im Training der aktuellen Woche. Ältere Trainings bleiben unverändert.
+function addMissing(s){
+  const {week, cycle} = data.settings; if (s.week !== week || s.cycle !== cycle) return;
+  const have = new Set(s.ex.flatMap(e => [e.cid, e.name]));
+  const add = customs(s.day).filter(c => !have.has(c.id) && !have.has(c.name));
+  if (!add.length) return;
+  add.forEach(c => s.ex.push(mkEx(toPlan(c), week)));
+  if (data.sessions[s.id]) touch(s);
 }
 let draft = null; // erst speichern, wenn etwas eingetragen wurde
 function session(id){ return data.sessions[id] || (draft?.id === id ? draft : null); }
@@ -50,6 +64,7 @@ function touch(s){ s.updatedAt = Date.now(); data.sessions[s.id] = s; save(); }
 function workoutView(id){
   const s = session(id);
   if (!s || s.deleted) return go('start');
+  addMissing(s);
   const day = dayOf(s.day), [d,t] = count(s);
   view.innerHTML = `
   <header class="sticky"><a class="icon" href="#start" aria-label="Zurück">‹</a>
@@ -62,13 +77,15 @@ function workoutView(id){
     return `<section class="card" data-ex="${i}">
       <div class="row"><h2 class="grow">${esc(e.name)}</h2><button class="ghost" data-act="all">Alle ✓</button></div>
       <p class="muted">${last ? `Zuletzt ${wd(last.date)} ${de(last.date)}: ${[best.kg ? fmt(best.kg)+' kg' : '', best.sec != null ? best.sec+' s' : best.reps != null ? best.reps+' Wdh' : ''].filter(Boolean).join(' × ') || 'erledigt'}` : 'Noch kein früherer Eintrag'}</p>
+      ${time ? timerPanel(id, i, e) : ''}
       <div class="set head"><span>Satz</span><span>${time?'Sek.':'Wdh'}</span><span>kg</span><span></span></div>
       ${e.sets.map((x,j) => `<div class="set ${x.done?'done':''} ${x.pct===100?'top':''}" data-set="${j}">
-        <span class="idx">${j+1}${x.pct?`<em>${x.pct}%</em>`:''}</span>
+        <span class="idx ${time?'pick':''} ${time&&j===targetSet(id,i,e)?'sel':''}" ${time?'data-act="pick"':''}>${j+1}${x.pct?`<em>${x.pct}%</em>`:''}</span>
         <input inputmode="numeric" data-f="${time?'sec':'reps'}" value="${fmt(time?x.sec:x.reps)}" placeholder="–" aria-label="${time?'Sekunden':'Wiederholungen'} Satz ${j+1}">
         <div class="step"><button data-act="minus" aria-label="weniger Gewicht">−</button><input inputmode="decimal" data-f="kg" value="${fmt(x.kg)}" placeholder="–" aria-label="Gewicht Satz ${j+1}"><button data-act="plus" aria-label="mehr Gewicht">+</button></div>
         <button class="check" data-act="done" aria-pressed="${x.done}" aria-label="Satz ${j+1} erledigt">✓</button></div>`).join('')}
     </section>`;}).join('')}
+  <a class="btn wide alt" href="#uebung/new:${s.day}">+ Übung zu ${esc(day?.name ?? '')} hinzufügen</a>
   <div class="card row"><div class="grow"><small>Volumen</small><b class="big">${fmt(Math.round(vol(s)))} kg</b></div>
     <a class="btn" href="#start">Fertig</a></div>
   ${data.sessions[s.id] ? '<button class="ghost danger" data-act="delete">Training löschen</button>' : ''}`;
@@ -78,6 +95,13 @@ function workoutView(id){
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     if (act === 'delete') { if (confirm('Dieses Training löschen?')) { data.sessions[s.id] = {id:s.id, deleted:true, date:s.date, updatedAt:Date.now()}; save(); go('start'); } return; }
+    if (['tstart','tstop','pick'].includes(act)) {
+      const i = +b.closest('[data-ex]').dataset.ex;
+      if (act === 'pick' && !tm) tsel[id+':'+i] = +b.closest('[data-set]').dataset.set;
+      if (act === 'tstart') startTimer(id, i, targetSet(id, i, s.ex[i]), s.ex[i].sets[targetSet(id, i, s.ex[i])].sec);
+      if (act === 'tstop') stopTimer(s, i);
+      return keepScroll(() => workoutView(id));
+    }
     const e = s.ex[b.closest('[data-ex]').dataset.ex];
     const j = +b.closest('[data-set]')?.dataset.set;
     if (act === 'all') { const v = !e.sets.every(x=>x.done); e.sets.forEach(x => x.done = v); }
@@ -86,6 +110,7 @@ function workoutView(id){
     touch(s); keepScroll(() => workoutView(id));
   };
   view.onchange = ev => {
+    if (ev.target.hasAttribute('data-cd')) { localStorage.setItem('norristrong.cd', ev.target.value); document.querySelectorAll('[data-cd]').forEach(x => x.value = ev.target.value); return; }
     const f = ev.target.dataset.f; if (!f) return;
     const s = session(id); if (!s || s.deleted) return go('start');
     const e = s.ex[ev.target.closest('[data-ex]').dataset.ex], j = +ev.target.closest('[data-set]').dataset.set;
@@ -95,6 +120,54 @@ function workoutView(id){
     // Nicht neu zeichnen, damit der Fokus beim Tippen erhalten bleibt
     e.sets.forEach((x,k) => { const inp = ev.target.closest('[data-ex]').querySelector(`[data-set="${k}"] [data-f="kg"]`); inp.value = fmt(x.kg); });
   };
+}
+// ---------- Stoppuhr für Übungen mit Zeit ----------
+let tm = null, tmIv = null, ac = null; const tsel = {};
+const cdSetting = () => +(localStorage.getItem('norristrong.cd') ?? 5);
+function targetSet(id, i, e){
+  const v = tsel[id+':'+i]; if (v != null && e.sets[v]) return v;
+  const n = e.sets.findIndex(x => !x.done); return n < 0 ? e.sets.length - 1 : n;
+}
+function beep(f, ms){
+  try { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .2; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + ms/1000); } catch {}
+}
+const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+function tmRead(){
+  const now = Date.now();
+  if (now < tm.start) return {txt:String(Math.ceil((tm.start-now)/1000)), phase:'count'};
+  const s = Math.floor((now-tm.start)/1000);
+  return {txt:`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`, phase:'run', s};
+}
+function tick(){
+  if (!tm) return;
+  const r = tmRead(), ok = r.phase === 'run' && tm.target && r.s >= tm.target, el = document.getElementById('tm-time');
+  if (el) { el.textContent = r.txt; el.className = 'tm-time ' + r.phase + (ok ? ' ok' : ''); }
+  if (r.phase === 'count' && r.txt !== tm.lastTxt) { tm.lastTxt = r.txt; beep(660, 90); }
+  if (r.phase === 'run' && !tm.started) { tm.started = true; beep(990, 400); buzz(200); }
+  if (ok && !tm.hit) { tm.hit = true; beep(880, 150); setTimeout(() => beep(880, 150), 250); buzz([150,80,150]); }
+}
+function startTimer(sid, i, j, target){
+  killTimer();
+  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); } catch {}
+  const cd = cdSetting();
+  tm = {sid, ex:i, set:j, start:Date.now() + cd*1000, target, started:cd === 0, hit:false, lastTxt:''};
+  tmIv = setInterval(tick, 200);
+  try { navigator.wakeLock?.request('screen').then(l => { if (tm) tm.lock = l; else l.release(); }).catch(() => {}); } catch {}
+}
+function killTimer(){ clearInterval(tmIv); try { tm?.lock?.release(); } catch {} tm = null; }
+// Stopp übernimmt die gelaufene Zeit in den Satz und hakt ihn ab. Beim Vorlauf bricht Stopp nur ab.
+function stopTimer(s, i){
+  if (!tm) return;
+  const now = Date.now();
+  if (now >= tm.start) { const x = s.ex[i].sets[tm.set]; x.sec = Math.max(1, Math.floor((now - tm.start)/1000)); x.done = true; touch(s); }
+  delete tsel[tm.sid+':'+i]; killTimer();
+}
+function timerPanel(id, i, e){
+  const j = targetSet(id, i, e), x = e.sets[j], mine = tm && tm.sid === id && tm.ex === i, cd = cdSetting(), r = mine ? tmRead() : null;
+  return `<div class="timer"><div class="row"><b class="grow">Stoppuhr · Satz ${j+1}${x.sec ? ` <span class="muted">Ziel ${fmt(x.sec)} s</span>` : ''}</b>
+    <select data-cd aria-label="Vorlauf" ${mine?'disabled':''}>${[0,3,5,10,15].map(v => `<option value="${v}" ${v===cd?'selected':''}>${v ? 'Vorlauf '+v+' s' : 'Ohne Vorlauf'}</option>`).join('')}</select></div>
+    <div class="tm-time ${r ? r.phase : ''}" ${mine ? 'id="tm-time"' : ''}>${r ? r.txt : '0:00'}</div>
+    <button class="btn wide ${mine?'stop':''}" data-act="${mine?'tstop':'tstart'}">${mine ? 'Stopp' : 'Start'}</button></div>`;
 }
 // Geändertes Gewicht gilt auch für die folgenden offenen Sätze derselben Stufe.
 function setKg(e, j, v){
@@ -109,7 +182,7 @@ function open(dayKey){
   if (!s) s = draft = build(dayOf(dayKey));
   go('training/' + s.id);
 }
-const dayState = d => { const s = current(d.key); return s && started(s) ? {s, n:count(s)} : {s:null, n:[0, d.ex.reduce((a,e)=>a+e.sets.length,0)]}; };
+const dayState = d => { const s = current(d.key); return s && started(s) ? {s, n:count(s)} : {s:null, n:[0, dayEx(d).reduce((a,e)=>a+e.sets.length,0)]}; };
 // Heute angefangenes Training fortsetzen, sonst der erste Tag der Woche ohne Eintrag.
 function nextDay(){
   return DAYS.find(d => { const {s,n} = dayState(d); return s && s.date === iso() && n[0] < n[1]; })
@@ -128,7 +201,7 @@ function startView(){
   view.innerHTML = `<div class="hero"><h1><img src="logo.jpg" alt="NorriStrong" width="900" height="738"></h1>
       <small>${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small></div>
     <section class="card today"><small>Training heute</small>
-      ${next ? `<h2 class="xl">${next.name}</h2><p>${next.focus}</p><p class="muted">${next.ex.map(e=>e.name).join(' · ')}</p>
+      ${next ? `<h2 class="xl">${next.name}</h2><p>${next.focus}</p><p class="muted">${dayEx(next).map(e=>e.name).join(' · ')}</p>
         <button class="btn wide" data-day="${next.key}">${cur.s ? `Weitermachen (${cur.n[0]}/${cur.n[1]})` : 'Training starten'}</button>`
       : `<h2 class="xl">Woche geschafft</h2>${week<8 ? '<button class="btn wide" data-week="1">Weiter zur nächsten Woche</button>' : '<a class="btn wide" href="#zyklus">Neuen Zyklus starten</a>'}`}
       <div class="days">${DAYS.map((d,i) => { const {s,n} = dayState(d); return `<button data-day="${d.key}" class="${s?(n[0]===n[1]?'full':'part'):''} ${d===next?'sel':''}" aria-label="${d.name} öffnen">Tag ${i+1}${s&&n[0]===n[1]?' ✓':''}</button>`; }).join('')}</div>
@@ -207,7 +280,7 @@ const niceMax = v => { if (v<=0) return 10; const p = 10**Math.floor(Math.log10(
 let sel = 'Kniebeuge', metric = 'top', scope = 'alle';
 function progressView(){
   const all = sessions().filter(s => count(s)[0]);
-  const names = [...new Set(DAYS.flatMap(d=>d.ex.map(e=>e.name)).concat(all.flatMap(s=>s.ex.map(e=>e.name))))];
+  const names = [...new Set(DAYS.flatMap(d=>dayEx(d).map(e=>e.name)).concat(all.flatMap(s=>s.ex.map(e=>e.name))))];
   const metrics = {top:['Höchstes Gewicht','kg', x=>Math.max(0,...x.map(s=>s.kg||0))], e1:['Geschätztes 1RM','kg', x=>Math.round(2*Math.max(0,...x.map(e1rm)))/2],
     reps:['Wiederholungen gesamt','Wdh', x=>x.reduce((a,s)=>a+(s.reps||0),0)], vol:['Volumen','kg', x=>Math.round(x.reduce((a,s)=>a+(s.kg||0)*(s.reps||0),0))], sec:['Haltezeit gesamt','s', x=>x.reduce((a,s)=>a+(s.sec||0),0)]};
   const [,unit,f] = metrics[metric];
@@ -226,7 +299,7 @@ function progressView(){
     <section class="card"><h2>Sätze je Muskelgruppe</h2><p class="muted">Zyklus ${+cycle}, Woche ${+week}, erledigte Sätze</p>
       ${groups.map(([l,v])=>`<div class="hbar"><span>${l}</span><div><i style="width:${80*v/gmax}%"></i><b>${v}</b></div></div>`).join('')}</section>
     <section class="card scroll"><h2>Bestwerte</h2>${prs.length?`<table><tr><th>Übung</th><th>Satz</th><th>e1RM</th><th>Datum</th></tr>${prs.map(p=>`<tr><th>${esc(p.n)}</th><td>${fmt(p.kg)}×${p.reps}</td><td>${fmt(Math.round(e1rm(p)*2)/2)}</td><td>${de(p.date)}</td></tr>`).join('')}</table>`:'<p class="muted">Erscheinen nach den ersten Sätzen mit Gewicht.</p>'}</section>`;
-  view.onchange = ev => { if (ev.target.id==='sel') { sel = ev.target.value; const e = DAYS.flatMap(d=>d.ex).find(e=>e.name===sel); metric = e?.sets[0].sec ? 'sec' : 'top'; } if (ev.target.id==='metric') metric = ev.target.value; if (ev.target.id==='scope') scope = ev.target.value; keepScroll(progressView); };
+  view.onchange = ev => { if (ev.target.id==='sel') { sel = ev.target.value; const e = DAYS.flatMap(dayEx).find(e=>e.name===sel); metric = e?.sets[0].sec ? 'sec' : 'top'; } if (ev.target.id==='metric') metric = ev.target.value; if (ev.target.id==='scope') scope = ev.target.value; keepScroll(progressView); };
   view.onclick = ev => { const h = ev.target.closest('[data-tip]'); if (h) h.closest('section').querySelector('.tip').textContent = h.dataset.tip; };
 }
 
@@ -241,6 +314,9 @@ function moreView(){
     <label>Zyklus<input inputmode="numeric" id="cycle" value="${+s.cycle}"></label>
     <label>Gewichte runden auf<select id="round">${[0.5,1,1.25,2.5].map(v=>`<option value="${v}" ${v===s.round?'selected':''}>${fmt(v)} kg</option>`).join('')}</select></label>
     <a class="btn wide" href="#zyklus">Neuen Zyklus starten</a></section>
+  <section class="card"><h2>Eigene Übungen</h2><p class="muted">Sie erscheinen im Training des gewählten Tages. Bereits eingetragene Trainings bleiben unverändert.</p>
+    ${DAYS.map(d => { const l = customs(d.key); return l.length ? `<h3>${d.name} · ${d.focus}</h3>` + l.map(c => `<a class="item" href="#uebung/${encodeURIComponent(c.id)}"><div class="grow"><b>${esc(c.name)}</b><br><span class="muted">${c.n} × ${c.kind==='time' ? fmt(c.sec)+' s' : fmt(c.reps)+' Wdh'}${c.kg ? ' · '+fmt(c.kg)+' kg' : ''}</span></div><span class="chev">›</span></a>`).join('') : ''; }).join('')}
+    <a class="btn wide" href="#uebung/new">+ Neue Übung</a></section>
   <section class="card"><h2>Hintergrund</h2><label class="btn wide alt">Eigenes Foto wählen<input type="file" id="bg" accept="image/*" hidden></label>
     ${localStorage.getItem('norristrong.bg') ? '<button class="btn wide alt" data-act="bgoff">Standard-Hintergrund verwenden</button>' : ''}</section>
   <section class="card"><h2>1RM-Rechner</h2><label>Gewicht (kg)<input inputmode="decimal" id="cw"></label><label>Wiederholungen (1–12)<input inputmode="numeric" id="cr" value="5"></label><p id="cres" class="big">–</p></section>
@@ -284,6 +360,42 @@ function moreView(){
         save(); moreView();
       } catch(e) { alert('Einlesen fehlgeschlagen: ' + e.message); t.value = ''; }
     }
+  };
+}
+function exerciseView(raw){
+  const id = decodeURIComponent(raw || 'new'), isNew = id.startsWith('new');
+  const c = isNew ? {day: dayOf(id.split(':')[1]) ? id.split(':')[1] : DAYS[0].key, group:'arme', kind:'reps', n:3, reps:10, sec:30, kg:null, name:''} : data.custom[id];
+  if (!c || c.deleted) return go('mehr');
+  const back = () => history.length > 1 ? history.back() : go('mehr');
+  view.innerHTML = `<header><button class="icon" data-act="back" aria-label="Zurück">‹</button><div class="grow"><small>Übung</small><h1>${isNew ? 'Neue Übung' : 'Übung bearbeiten'}</h1></div></header>
+    <section class="card">
+      <label class="col">Name<input id="f-name" value="${esc(c.name)}" maxlength="40" autocomplete="off" placeholder="z. B. Reverse Curl"></label>
+      <label>Tag<select id="f-day">${DAYS.map(d=>`<option value="${d.key}" ${d.key===c.day?'selected':''}>${d.name}</option>`).join('')}</select></label>
+      <label>Muskelgruppe<select id="f-group">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${k===c.group?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label>Art<select id="f-kind"><option value="reps" ${c.kind==='reps'?'selected':''}>Wiederholungen</option><option value="time" ${c.kind==='time'?'selected':''}>Zeit</option></select></label>
+      <label>Sätze<input id="f-n" inputmode="numeric" value="${c.n}"></label>
+      <label id="r-reps" ${c.kind==='time'?'hidden':''}>Wiederholungen<input id="f-reps" inputmode="numeric" value="${fmt(c.reps)}"></label>
+      <label id="r-sec" ${c.kind==='reps'?'hidden':''}>Sekunden je Satz<input id="f-sec" inputmode="numeric" value="${fmt(c.sec)}"></label>
+      <label>Gewicht in kg (optional)<input id="f-kg" inputmode="decimal" value="${fmt(c.kg)}" placeholder="–"></label>
+      <p class="muted">Alle Sätze starten mit diesen Werten. Im Training kannst du jeden Satz einzeln ändern.</p>
+      <button class="btn wide" data-act="save">Speichern</button>
+      ${isNew ? '' : '<button class="ghost danger" data-act="del">Übung löschen</button>'}</section>`;
+  view.onchange = ev => { if (ev.target.id === 'f-kind') { $('#r-reps').hidden = ev.target.value === 'time'; $('#r-sec').hidden = ev.target.value === 'reps'; } };
+  view.onclick = ev => {
+    const a = ev.target.closest('[data-act]')?.dataset.act;
+    if (a === 'back') return back();
+    if (a === 'del') { if (confirm('Diese Übung löschen? Eingetragene Trainings bleiben erhalten.')) { data.custom[id] = {id, deleted:true, date:iso(), updatedAt:Date.now()}; save(); back(); } return; }
+    if (a !== 'save') return;
+    const name = $('#f-name').value.trim(), kind = $('#f-kind').value, n = Math.round(num($('#f-n').value) || 0);
+    const reps = num($('#f-reps').value), sec = num($('#f-sec').value);
+    if (!name) return alert('Bitte einen Namen eingeben.');
+    if (n < 1 || n > 12) return alert('Sätze: bitte 1 bis 12 eintragen.');
+    if (kind === 'reps' && !(reps > 0)) return alert('Bitte die Wiederholungen eintragen.');
+    if (kind === 'time' && !(sec > 0)) return alert('Bitte die Sekunden eintragen.');
+    const cid = isNew ? uid() : id;
+    data.custom[cid] = {id:cid, name, group:$('#f-group').value, day:$('#f-day').value, kind, n, reps: kind==='reps' ? Math.round(reps) : null, sec: kind==='time' ? Math.round(sec) : null,
+      kg:num($('#f-kg').value), created:data.custom[cid]?.created ?? Date.now(), updatedAt:Date.now()};
+    save(); back();
   };
 }
 function cycleView(){
@@ -356,8 +468,9 @@ function go(r){ if (location.hash === '#'+r) render(); else location.hash = r; }
 function render(){
   const [r,id] = location.hash.slice(1).split('/');
   view.onclick = view.onchange = null;
-  if (r === 'training') workoutView(id); else (routes[r] || startView)();
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#'+(routes[r] ? (['max','historie','zyklus'].includes(r) ? 'start' : r) : 'start')));
+  if (tm && !(r === 'training' && id === tm.sid)) killTimer();
+  if (r === 'training') workoutView(id); else if (r === 'uebung') exerciseView(id); else (routes[r] || startView)();
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#'+(r === 'uebung' ? 'mehr' : routes[r] ? (['max','historie','zyklus'].includes(r) ? 'start' : r) : 'start')));
 }
 addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 addEventListener('storage', ev => { if (ev.key === 'norristrong.data.v1') location.reload(); }); // zweiter Tab hat gespeichert

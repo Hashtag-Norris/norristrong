@@ -48,6 +48,15 @@ einmal antippen genügt meist. Einträge gehen nicht verloren, sie liegen bis da
 - In Excel änderbar: im Blatt "Training" Wdh, kg, Sekunden, Erledigt (ja/nein), im Blatt "Einstellungen"
   die 1RM-Werte. Überschriften sowie `ID` und `Geändert` nicht anfassen.
 
+## Stoppuhr und eigene Übungen
+- Übungen mit Zeit (z. B. Dead Hangs) haben im Training eine Stoppuhr. Vorlauf (0 bis 15 s) wählen, **Start**
+  drücken, nach dem Vorlauf läuft die Zeit. **Stopp** trägt die Sekunden in den Satz ein und hakt ihn ab.
+  Die Nummer eines Satzes antippen, um genau diesen Satz zu messen.
+- Eigene Übungen: Mehr → Eigene Übungen → "Neue Übung" (oder im Training unten "+ Übung hinzufügen").
+  Tag, Muskelgruppe, Art (Wiederholungen oder Zeit), Sätze und Startwerte festlegen. Sie stehen am Ende des Tages.
+- Im Excel-Export gibt es dafür das Blatt "Übungen".
+- Nutzt du den OneDrive-Abgleich, aktualisiere die App auf **allen** Geräten, bevor du neue Übungen anlegst.
+
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
 Armwrestling-Einträge sind in dieser CSV nicht enthalten. 1RM, Zyklus und Woche bitte selbst setzen.

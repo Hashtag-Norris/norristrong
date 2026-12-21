@@ -1,5 +1,5 @@
 // Aufbau der Austauschdatei und Zusammenführen beim Einlesen.
-import {DAYS, LIFTS, dayByName} from './plan.js';
+import {DAYS, LIFTS, GROUPS, dayByName} from './plan.js';
 import {writeXlsx, readXlsx} from './xlsx.js';
 import {uid} from './store.js';
 
@@ -18,8 +18,10 @@ export function exportXlsx(data){
   const settings = [['Einstellung','Wert'], ...Object.entries(LIFTS).map(([k,l]) => ['1RM '+l[0], st.oneRm[k]]),
     ['Zyklus',st.cycle], ['Woche',st.week], ['Runden auf',st.round], ['Geändert',st.updatedAt]];
   const arm = [ARM, ...Object.values(data.arm).filter(a=>!a.deleted).map(a => [{date:a.date}, a.technique, a.kg, a.reps, a.min, a.note, a.id, a.updatedAt])];
-  const gone = [['Art','ID','Datum','Geändert'], ...['sessions','arm'].flatMap(kind => Object.values(data[kind]).filter(v=>v.deleted).map(v => [kind, v.id, {date:v.date}, v.updatedAt]))];
-  return writeXlsx([{name:'Training',rows:training}, {name:'Einstellungen',rows:settings}, {name:'Armwrestling',rows:arm}, {name:'Gelöscht',rows:gone}]);
+  const custom = [['Name','Tag','Gruppe','Art','Sätze','Wdh','Sekunden','kg','ID','Erstellt','Geändert'], ...Object.values(data.custom||{}).filter(c=>!c.deleted).sort((a,b)=>a.created-b.created)
+    .map(c => [c.name, DAYS.find(d=>d.key===c.day)?.name ?? c.day, GROUPS[c.group] ?? c.group, c.kind==='time'?'Zeit':'Wiederholungen', c.n, c.reps, c.sec, c.kg, c.id, c.created, c.updatedAt])];
+  const gone = [['Art','ID','Datum','Geändert'], ...['sessions','arm','custom'].flatMap(kind => Object.values(data[kind]||{}).filter(v=>v.deleted).map(v => [kind, v.id, {date:v.date}, v.updatedAt]))];
+  return writeXlsx([{name:'Training',rows:training}, {name:'Einstellungen',rows:settings}, {name:'Armwrestling',rows:arm}, {name:'Übungen',rows:custom}, {name:'Gelöscht',rows:gone}]);
 }
 
 const num = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',','.')); if (!Number.isFinite(n) || n < 0) throw new Error(`Keine gültige Zahl: "${v}"`); return n; };
@@ -38,7 +40,7 @@ function table(sheets, name, needed){
   return rows.map((r,i) => ({line:i+2, ...Object.fromEntries(head.map((h,c) => [h, r[c] ?? null]))})).filter(o => needed.some(n => o[n] != null && o[n] !== ''));
 }
 const at = (name, o, fn) => { try { return fn(); } catch(e) { throw new Error(`Blatt ${name}, Zeile ${o.line}: ${e.message}`); } };
-const content = v => JSON.stringify({...v, updatedAt:0}, (k,val) => val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort()) : val);
+const content = v => JSON.stringify({...v, updatedAt:0}, (k,val) => k === 'cid' ? undefined : val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort()) : val);
 
 // Liest erst alles vollständig; bei einem Fehler bleibt der Bestand unverändert.
 export async function importXlsx(buffer, data){
@@ -65,12 +67,27 @@ export async function importXlsx(buffer, data){
     const id = o.ID || uid();
     arm[id] = {id, date:date(o.Datum), technique:String(o.Technik), kg:num(o.kg), reps:num(o.Wdh), min:num(o.Minuten), note:String(o.Notiz ?? ''), updatedAt:num(o['Geändert']) ?? Date.now()};
   }));
-  if (sheets['Gelöscht']) table(sheets,'Gelöscht',['Art','ID']).forEach(o => at('Gelöscht', o, () => {
-    (o.Art === 'arm' ? arm : found)[o.ID] = {id:o.ID, deleted:true, date:date(o.Datum), updatedAt:num(o['Geändert']) ?? 0};
+  const custom = {};
+  if (sheets['Übungen']) table(sheets,'Übungen',['Name','Tag']).forEach(o => at('Übungen', o, () => {
+    const day = dayByName(o.Tag); if (!day) throw new Error(`Unbekannter Tag: "${o.Tag}"`);
+    const name = String(o.Name).trim(); if (!name) throw new Error('Name fehlt.');
+    const exist = Object.values(data.custom||{}).find(c => !c.deleted && c.day === day.key && c.name === name);
+    const id = o.ID || exist?.id || 'x-' + day.key + '-' + name.toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-');
+    const kind = String(o.Art ?? '').trim().toLowerCase() === 'zeit' ? 'time' : 'reps';
+    const n = Math.round(num(o['Sätze']) || 0); if (n < 1 || n > 12) throw new Error('Sätze müssen zwischen 1 und 12 liegen.');
+    const reps = num(o.Wdh), sec = num(o.Sekunden);
+    if (kind === 'time' ? !sec : !reps) throw new Error(kind === 'time' ? 'Sekunden fehlen.' : 'Wiederholungen fehlen.');
+    const g = String(o.Gruppe ?? '').trim();
+    custom[id] = {id, name, group:Object.entries(GROUPS).find(([k,l]) => k === g || l === g)?.[0] ?? 'arme', day:day.key, kind, n,
+      reps: kind==='reps' ? Math.round(reps) : null, sec: kind==='time' ? Math.round(sec) : null, kg:num(o.kg),
+      created:num(o.Erstellt) ?? exist?.created ?? Date.now(), updatedAt:num(o['Geändert']) ?? 0};
   }));
-  const next = structuredClone(data), result = {neu:0, geaendert:0, behalten:0};
+  if (sheets['Gelöscht']) table(sheets,'Gelöscht',['Art','ID']).forEach(o => at('Gelöscht', o, () => {
+    (o.Art === 'arm' ? arm : o.Art === 'custom' ? custom : found)[o.ID] = {id:o.ID, deleted:true, date:o.Datum ? date(o.Datum) : '', updatedAt:num(o['Geändert']) ?? 0};
+  }));
+  const next = structuredClone(data); next.custom ||= {}; const result = {neu:0, geaendert:0, behalten:0};
   // Neuerer Stand gewinnt. Bei gleichem Zeitstempel und anderem Inhalt wurde in Excel bearbeitet.
-  for (const [kind, incoming] of [['sessions',found], ['arm',arm]]) for (const [id,v] of Object.entries(incoming)) {
+  for (const [kind, incoming] of [['sessions',found], ['arm',arm], ['custom',custom]]) for (const [id,v] of Object.entries(incoming)) {
     const old = next[kind][id];
     if (!old) { next[kind][id] = v; if (!v.deleted) result.neu++; }
     else if (content(old) !== content(v)) {
