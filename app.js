@@ -2,6 +2,7 @@ import {DAYS, LIFTS, GROUPS, WEEK_PCT, EVENT_TYPES, dayByName} from './plan.js';
 import {data, save, replace, merge, onChange, uid} from './store.js';
 import * as od from './onedrive.js';
 import * as ol from './outlook.js';
+const VERSION = '22.12.2026, 22:30 · mit Outlook-Kalender'; // bei jeder Änderung anpassen
 import {exportXlsx, importXlsx} from './excel.js';
 import {MOVES, MOVE_BY_NAME, VIDEOS, createFigure} from './figure.js';
 
@@ -493,7 +494,9 @@ function moreView(){
   <section class="card"><h2>Excel Export / Import</h2><p class="muted">${lastExport()}</p>
     <button class="btn wide" data-act="export">Als Excel exportieren</button>
     <label class="btn wide alt">Excel einlesen<input type="file" id="file" accept=".xlsx" hidden></label>
-    <label class="btn wide alt">CSV aus der alten App einlesen<input type="file" id="oldcsv" accept=".csv" hidden></label></section>`;
+    <label class="btn wide alt">CSV aus der alten App einlesen<input type="file" id="oldcsv" accept=".csv" hidden></label></section>
+  <p class="muted center ver">NorriStrong · Version ${VERSION}<br><span id="cachever"></span></p>`;
+  caches?.keys().then(k => { const el = $('#cachever'); if (el) el.textContent = 'Zwischenspeicher: ' + (k.filter(x => x.startsWith('norristrong')).sort().at(-1) || 'keiner'); });
   view.onclick = async ev => {
     const del = ev.target.closest('[data-del]');
     if (del) { if (confirm('Eintrag löschen?')) { data.arm[del.dataset.del] = {id:del.dataset.del, deleted:true, date:iso(), updatedAt:Date.now()}; save(); keepScroll(moreView); } return; }
