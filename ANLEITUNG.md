@@ -68,6 +68,18 @@ Unter „Woche" gibt es oben einen Kalender. Tippe auf ein Datum und wähle Tag 
 Auf dem Startbildschirm steht bei „Training heute" der für heute geplante Tag, sonst der nächste Termin. Die Planung wird mit OneDrive abgeglichen und steht im Excel-Export auf dem Blatt „Planung".
 Neben Trainingstagen kannst du Termine eintragen, zum Beispiel Sparring oder Wettkämpfe: Datum antippen, unten bei „Termine" auf „+ Termin hinzufügen", dann Art (Sparring, Wettkampf, Sonstiges), optional Titel, Uhrzeit und Notiz. Tage mit Termin haben im Kalender einen Punkt (gelb für Wettkampf, blau für Sparring, grau für Sonstiges). Der nächste Termin steht auch auf dem Startbildschirm. Mit „Ändern" bearbeitest oder löschst du einen Termin. Im Excel stehen sie auf dem Blatt „Termine".
 
+## Outlook-Kalender (automatischer Abgleich)
+Die App kann deine Termine und auf Wunsch die geplanten Trainingstage in einen eigenen Outlook-Kalender „NorriStrong" eintragen. Das geht nur in diese Richtung, Änderungen in Outlook liest die App nicht zurück. Ein Termin mit Uhrzeit wird zu einem einstündigen Outlook-Termin, ohne Uhrzeit zu einem ganztägigen. Trainingstage sind ganztägig und als „frei" markiert, sie blockieren also nicht deinen Kalender. Änderungen und Löschungen in der App werden nachgezogen. Termine, die älter als zwei Wochen sind, werden nicht mehr angefasst.
+
+Einmalig bei Microsoft vorbereiten (portal.azure.com → Microsoft Entra ID → App-Registrierungen → deine App):
+1. Links auf **API-Berechtigungen**, dann **Berechtigung hinzufügen**.
+2. **Microsoft Graph**, dann **Delegierte Berechtigungen**.
+3. **Calendars.ReadWrite** suchen, ankreuzen und **Berechtigungen hinzufügen**.
+
+In der App: **Mehr → Outlook-Kalender → Outlook-Kalender aktivieren**. Microsoft fragt dann einmal, ob die App auf deinen Kalender zugreifen darf. Danach trägt die App bei jedem Abgleich ein. „Trainingstage mit eintragen" schaltest du bei Bedarf ein. Der Abgleich läuft nur auf Geräten, auf denen du ihn eingeschaltet hast. Schalte ihn am besten nur auf einem Gerät ein, zum Beispiel auf dem Handy.
+Der Kalender „NorriStrong" erscheint in Outlook wie jeder andere Kalender und lässt sich dort ein- und ausblenden. Wenn du den Abgleich ausschaltest, bleiben die Einträge in Outlook bestehen. Du kannst dann den Kalender in Outlook löschen.
+Wie bei OneDrive verlangt Microsoft nach spätestens 24 Stunden eine neue Anmeldung. Dann erscheint in der App ein Hinweis.
+
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
 Armwrestling-Einträge sind in dieser CSV nicht enthalten. 1RM, Zyklus und Woche bitte selbst setzen.

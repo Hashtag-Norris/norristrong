@@ -1,6 +1,7 @@
 import {DAYS, LIFTS, GROUPS, WEEK_PCT, EVENT_TYPES, dayByName} from './plan.js';
 import {data, save, replace, merge, onChange, uid} from './store.js';
 import * as od from './onedrive.js';
+import * as ol from './outlook.js';
 import {exportXlsx, importXlsx} from './excel.js';
 import {MOVES, MOVE_BY_NAME, VIDEOS, createFigure} from './figure.js';
 
@@ -481,6 +482,14 @@ function moreView(){
     ${od.connected() ? '<button class="btn wide" data-act="sync">Jetzt abgleichen</button><button class="btn wide alt" data-act="off">Verbindung trennen</button>'
     : `<label class="col">Client-ID (siehe Anleitung)<input id="client" value="${esc(od.clientId())}" autocomplete="off" spellcheck="false"></label>
     <p class="muted">Umleitungs-URI für die Registrierung:<br><code>${esc(od.redirectUri())}</code></p><button class="btn wide" data-act="on">Mit OneDrive verbinden</button>`}</section>
+  <section class="card"><h2>Outlook-Kalender</h2>
+    ${od.outlookCfg()?.on ? `<p class="muted" id="olmsg">${esc(ol.status.msg || 'Aktiv. Wird beim nächsten Abgleich eingetragen.')}</p>
+      <label class="chk">Trainingstage mit eintragen<input type="checkbox" id="olplan" ${od.outlookCfg().plan ? 'checked' : ''}></label>
+      <button class="btn wide" data-act="olsync">Jetzt in Outlook eintragen</button>
+      ${ol.status.state === 'auth' ? '<button class="btn wide" data-act="olon">Outlook-Kalender neu verbinden</button>' : ''}
+      <button class="btn wide alt" data-act="oloff">Outlook-Abgleich ausschalten</button>`
+    : `<p class="muted">Trägt deine Termine in einen eigenen Outlook-Kalender „NorriStrong“ ein, auf Wunsch auch die geplanten Trainingstage. Nur in diese Richtung, Änderungen in Outlook werden nicht zurückgelesen. Es wird dieselbe Microsoft-Anmeldung wie bei OneDrive genutzt.</p>
+      <button class="btn wide" data-act="olon">Outlook-Kalender aktivieren</button>`}</section>
   <section class="card"><h2>Excel Export / Import</h2><p class="muted">${lastExport()}</p>
     <button class="btn wide" data-act="export">Als Excel exportieren</button>
     <label class="btn wide alt">Excel einlesen<input type="file" id="file" accept=".xlsx" hidden></label>
@@ -491,6 +500,9 @@ function moreView(){
     const a = ev.target.closest('[data-act]')?.dataset.act;
     if (a === 'arm') { const id = uid(); data.arm[id] = {id, date:iso(), technique:$('#at').value, kg:num($('#aw').value), reps:num($('#ar').value), min:num($('#ad').value), note:$('#an').value.trim(), updatedAt:Date.now()}; save(); keepScroll(moreView); }
     if (a === 'armdemo') { const t = $('#at').value; openDemo(null, t, $('#atdemo'), ARM_VIDEOS[t]); return; }
+    if (a === 'olon') { const c = $('#client'); if (c) od.setClientId(c.value); if (!od.clientId()) return alert('Bitte zuerst die Client-ID eintragen (Abschnitt OneDrive).'); od.connect(true).catch(e=>alert(e.message)); }
+    if (a === 'olsync') { await ol.sync(); keepScroll(moreView); }
+    if (a === 'oloff') { if (confirm('Abgleich ausschalten? Bereits eingetragene Termine bleiben in Outlook bestehen.')) { od.setOutlookCfg(null); keepScroll(moreView); } }
     if (a === 'on') { od.setClientId($('#client').value); od.connect().catch(e=>alert(e.message)); }
     if (a === 'off') { od.disconnect(); keepScroll(moreView); }
     if (a === 'sync') { await od.sync(); keepScroll(moreView); }
@@ -500,6 +512,7 @@ function moreView(){
   view.onchange = async ev => {
     const t = ev.target;
     if (t.id === 'at') $('#atdemo').hidden = !ARM_VIDEOS[t.value];
+    if (t.id === 'olplan') { od.setOutlookCfg({...od.outlookCfg(), plan:t.checked}); ol.sync(); }
     if (t.id === 'client') od.setClientId(t.value);
     if (t.id === 'size') { localStorage.setItem('norristrong.size', t.value); applyLook(); }
     if (t.id === 'bg' && t.files[0]) { try { await setBackground(t.files[0]); applyLook(); keepScroll(moreView); } catch { alert('Das Bild konnte nicht übernommen werden.'); } }
@@ -638,9 +651,11 @@ const syncSoon = (ms=3000) => { clearTimeout(timer); timer = setTimeout(syncNow,
 async function syncNow(){
   const before = JSON.stringify(data);
   await od.sync();
+  if (od.connected()) await ol.sync();
   // nur neu zeichnen, wenn Neues ankam und gerade nicht getippt wird
   if (JSON.stringify(data) !== before && !['INPUT','SELECT'].includes(document.activeElement?.tagName)) keepScroll(render);
 }
+ol.onStatus(() => { const el = $('#olmsg'); if (el) el.textContent = ol.status.msg; });
 od.onStatus(() => { const el = $('#sync'), {state,msg} = od.status; el.hidden = !['auth','error','offline'].includes(state); el.textContent = msg; });
 $('#sync').onclick = () => od.status.state === 'auth' ? od.connect() : syncNow();
 onChange(() => syncSoon());

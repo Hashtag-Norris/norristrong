@@ -118,3 +118,4 @@ code{font-size:.8rem;word-break:break-all;user-select:all}
 .evrow{padding:6px 0;border-bottom:1px solid var(--line)}
 .evform{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:12px}.evform .row{gap:8px;margin-top:8px}.evform .btn{min-height:48px}
 .ev-note{color:#7cc4ff}
+label.chk input{width:26px;height:26px;flex:none}
