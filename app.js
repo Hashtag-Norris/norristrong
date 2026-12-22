@@ -99,15 +99,18 @@ function openDemo(key, title, opener, video = key && VIDEOS[key]){
   if (video) {
     const base = 'anim/' + video, poster = document.createElement('img'); poster.src = base + '.jpg'; poster.alt = ''; stage.append(poster);
     let url = null, dead = false;
+    const fail = why => { if (dead || !mv) return; showFigure(); const w = document.createElement('p'); w.className = 'muted dm-warn'; w.textContent = `Die Animation konnte nicht geladen werden (${why}). Gezeigt wird die Ersatzfigur. Ist der Ordner „anim" mit allen Dateien hochgeladen?`; stage.after(w); };
     ctl = {play(){}, slow(){}, stop(){ dead = true; url && URL.revokeObjectURL(url); }};
-    fetch(base + '.mp4').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+    fetch(base + '.mp4').then(r => { if (!r.ok) throw new Error('Fehler ' + r.status); return r.blob(); }).then(b => {
       if (dead) return; url = URL.createObjectURL(b);
-      const v = document.createElement('video'); Object.assign(v, {muted:true, loop:true, playsInline:true, src:url, ariaLabel:'Animation: ' + title});
-      v.setAttribute('muted',''); v.setAttribute('playsinline','');
-      v.addEventListener('loadeddata', () => { if (dead) return; stage.replaceChildren(v); if (!calm) v.play().catch(() => {}); }, {once:true});
-      v.addEventListener('error', () => { if (!dead && mv) showFigure(); }, {once:true});
+      const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.poster = base + '.jpg';
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-label', 'Animation: ' + title);
+      const btn = el.querySelector('[data-d="play"]'), mark = on => { btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? '❚❚ Pause' : '▶ Abspielen'; };
+      v.addEventListener('play', () => mark(true)); v.addEventListener('pause', () => mark(false));
+      v.addEventListener('error', () => fail('Video nicht abspielbar'), {once:true});
+      v.src = url; stage.replaceChildren(v); if (!calm) v.play().catch(() => {});
       ctl = {play:on => on ? v.play().catch(() => {}) : v.pause(), slow:on => { v.playbackRate = on ? .5 : 1; }, stop(){ dead = true; v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }};
-    }).catch(() => { if (!dead && mv) showFigure(); });
+    }).catch(e => fail(e?.message || 'nicht erreichbar'));
   } else showFigure();
   history.pushState({demo:1}, '');
   const key_ = ev => { if (ev.key === 'Escape') closeDemo(); };
