@@ -1,6 +1,7 @@
 // Trainingsplan aus "Trainingsplan_Zyklus_014.xlsx". Hier kann der Plan angepasst werden.
 export const WEEK_PCT = {1:75, 2:77.5, 3:80, 4:60, 5:82.5, 6:85, 7:90, 8:100};
 export const LIFTS = {kniebeuge:['Kniebeuge',103], frontbeuge:['Frontbeuge',62], kreuzheben:['Kreuzheben',134], pushpress:['Push Press',62], militarypress:['Military Press',41]};
+export const EVENT_TYPES = ['Sparring','Wettkampf','Sonstiges'];
 export const GROUPS = {beine:'Beine', ruecken:'Rücken', druck:'Drücken', arme:'Arme', griff:'Griff', schulter:'Schultern'};
 const STEPS = [[10,20],[8,40],[5,60],[3,80],[1,100]];
 const pyr = (name, group, lift, n=[1,1,1,1,1]) => ({name, group, lift, sets: STEPS.flatMap(([reps,pct],i) => Array.from({length:n[i]}, () => ({reps,pct})))});

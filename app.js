@@ -1,4 +1,4 @@
-import {DAYS, LIFTS, GROUPS, WEEK_PCT, dayByName} from './plan.js';
+import {DAYS, LIFTS, GROUPS, WEEK_PCT, EVENT_TYPES, dayByName} from './plan.js';
 import {data, save, replace, merge, onChange, uid} from './store.js';
 import * as od from './onedrive.js';
 import {exportXlsx, importXlsx} from './excel.js';
@@ -251,6 +251,14 @@ function open(dayKey){
 }
 const dayState = d => { const s = current(d.key); return s && started(s) ? {s, n:count(s)} : {s:null, n:[0, dayEx(d).reduce((a,e)=>a+e.sets.length,0)]}; };
 // Heute angefangenes Training fortsetzen, sonst der erste Tag der Woche ohne Eintrag.
+const dayDone = d => { const {s,n} = dayState(d); return !!s && n[0] === n[1]; };
+function planNote(next){
+  const today = iso(), tp = planOn(today), ev = upcomingEvents(1)[0], up = upcoming(3).find(p => p.date > today);
+  const first = tp && tp === next ? '<p class="plan-note">Für heute geplant</p>'
+    : up ? `<p class="plan-note"><a href="#woche">Als Nächstes geplant: ${shortDate(up.date)} · ${dayOf(up.day).name}</a></p>` : '';
+  const second = ev ? `<p class="plan-note ev-note"><a href="#woche">${ev.date === today ? 'Heute' : shortDate(ev.date)}: ${esc(evLabel(ev))}</a></p>` : '';
+  return first + second;
+}
 function nextDay(){
   return DAYS.find(d => { const {s,n} = dayState(d); return s && s.date === iso() && n[0] < n[1]; })
     || DAYS.find(d => !dayState(d).s) || null;
@@ -262,12 +270,12 @@ function sessionRow(s){
     <div class="grow"><b>${esc(dayOf(s.day)?.name ?? s.day)}</b> · ${esc(dayOf(s.day)?.focus ?? '')}<br><span class="muted">${a}/${b} Sätze · ${fmt(Math.round(vol(s)))} kg</span></div><span class="chev">›</span></a>`;
 }
 function startView(){
-  const {week,cycle,oneRm} = data.settings, next = nextDay();
+  const {week,cycle,oneRm} = data.settings, tp = planOn(iso()), next = tp && !dayDone(tp) ? tp : nextDay();
   const hist = sessions().filter(started).reverse();
   const cur = next && dayState(next);
   view.innerHTML = `<div class="hero"><h1><img src="logo.jpg" alt="NorriStrong" width="900" height="738"></h1>
       <small>${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small></div>
-    <section class="card today"><small>Training heute</small>
+    <section class="card today"><small>Training heute</small>${planNote(next)}
       ${next ? `<h2 class="xl">${next.name}</h2><p>${next.focus}</p><p class="muted">${dayEx(next).map(e=>e.name).join(' · ')}</p>
         <button class="btn wide" data-day="${next.key}">${cur.s ? `Weitermachen (${cur.n[0]}/${cur.n[1]})` : 'Training starten'}</button>`
       : `<h2 class="xl">Woche geschafft</h2>${week<8 ? '<button class="btn wide" data-week="1">Weiter zur nächsten Woche</button>' : '<a class="btn wide" href="#zyklus">Neuen Zyklus starten</a>'}`}
@@ -306,6 +314,63 @@ function maxView(){
   view.onchange = ev => { const t = ev.target; if (!t.dataset.rm) return; const v = num(t.value);
     if (v) { s.oneRm[t.dataset.rm] = v; s.updatedAt = Date.now(); save(); } keepScroll(maxView); };
 }
+// ---------- Kalender / Planung ----------
+const cal = {m:null, sel:null, form:null};
+const addDays = (s,n) => { const d = new Date(s+'T12:00'); d.setDate(d.getDate()+n); return iso(d); };
+const planOn = date => { const p = data.plan[date]; return p && !p.deleted ? dayOf(p.day) || null : null; };
+const upcoming = (n=5) => Object.values(data.plan).filter(p => !p.deleted && p.date >= iso() && dayOf(p.day)).sort((a,b) => a.date.localeCompare(b.date)).slice(0,n);
+const eventsOn = date => Object.values(data.events).filter(v => !v.deleted && v.date === date).sort((x,y) => (x.time||'99').localeCompare(y.time||'99'));
+const upcomingEvents = (n=5) => Object.values(data.events).filter(v => !v.deleted && v.date >= iso()).sort((x,y) => (x.date+(x.time||'99')).localeCompare(y.date+(y.time||'99'))).slice(0,n);
+const evLabel = v => `${v.time ? v.time+' · ' : ''}${v.type}${v.title ? ' – '+v.title : ''}`;
+const shortDate = s => `${wd(s)} ${de(s).slice(0,5)}`;
+function setPlan(date, key){
+  const old = data.plan[date], now = Date.now();
+  if (key) data.plan[date] = {id:date, date, day:key, updatedAt:now};
+  else if (old && !old.deleted) data.plan[date] = {id:date, date, deleted:true, updatedAt:now};
+  save();
+}
+function evForm(){
+  if (!cal.form) return '<button class="btn wide alt" data-evnew="1">+ Termin hinzufügen</button>';
+  const old = cal.form.id && data.events[cal.form.id], v = old && !old.deleted ? old : {type:'Sparring', title:'', time:'', note:''};
+  return `<div class="evform"><label>Art<select id="ev-type">${EVENT_TYPES.map(t => `<option${t===v.type?' selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="col">Titel (optional)<input id="ev-title" value="${esc(v.title)}" maxlength="80" placeholder="z. B. Gegner, Verein, Ort" autocomplete="off"></label>
+    <label>Uhrzeit (optional)<input id="ev-time" type="time" value="${esc(v.time)}"></label>
+    <label class="col">Notiz (optional)<input id="ev-note" value="${esc(v.note)}" maxlength="200" autocomplete="off"></label>
+    <div class="row"><button class="btn grow" data-evsave="1">Speichern</button><button class="btn alt" data-evcancel="1">Abbrechen</button></div>
+    ${old && !old.deleted ? '<button class="btn wide alt" data-evdel="1">Termin löschen</button>' : ''}</div>`;
+}
+function calendarHtml(){
+  const today = iso(); cal.sel ||= today; cal.m ||= cal.sel.slice(0,7);
+  const [y,mo] = cal.m.split('-').map(Number), lead = (new Date(y,mo-1,1).getDay()+6)%7, n = new Date(y,mo,0).getDate();
+  const done = new Set(sessions().filter(started).map(s => s.date));
+  const cells = Array(lead).fill('<span></span>');
+  for (let i = 1; i <= n; i++) {
+    const date = `${cal.m}-${String(i).padStart(2,'0')}`, p = planOn(date), d = done.has(date), evs = eventsOn(date);
+    const evk = evs.some(v=>v.type==='Wettkampf') ? 'w' : evs.some(v=>v.type==='Sparring') ? 's' : evs.length ? 'o' : '';
+    cells.push(`<button class="cd${date===today?' today':''}${date===cal.sel?' sel':''}${d?' done':''}${p?' plan':''}${p&&!d&&date<today?' miss':''}${evk?' ev ev-'+evk:''}" data-date="${date}" aria-pressed="${date===cal.sel}" aria-label="${wd(date,'long')} ${de(date)}${p?', '+p.name+' geplant':''}${d?', trainiert':''}${evs.map(v=>', '+v.type).join('')}"><b>${i}</b><i>${d?'✓':p?'T'+(DAYS.indexOf(p)+1):''}</i></button>`);
+  }
+  const sel = cal.sel, p = planOn(sel), sd = sessions().filter(s => started(s) && s.date === sel);
+  const mon = addDays(sel, -((new Date(sel+'T12:00').getDay()+6)%7));
+  const up = [...upcoming(8).map(p => ({date:p.date, k:'0', html:`<b>${shortDate(p.date)}</b><span>${dayOf(p.day).name} · ${dayOf(p.day).focus}</span>`})),
+    ...upcomingEvents(8).map(v => ({date:v.date, k:v.time||'1', html:`<b>${shortDate(v.date)}${v.time ? ' · '+v.time : ''}</b><span>${esc(v.type)}${v.title ? ' – '+esc(v.title) : ''}</span>`}))]
+    .sort((x,y) => (x.date+x.k).localeCompare(y.date+y.k)).slice(0,8);
+  return `<section class="card"><small>Planung</small>
+    <div class="row"><button class="icon" data-cm="-1" aria-label="Voriger Monat">‹</button><b class="grow center">${new Date(y,mo-1,1).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</b><button class="icon" data-cm="1" aria-label="Nächster Monat">›</button></div>
+    <div class="cal" role="group" aria-label="Kalender">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<em>${w}</em>`).join('')}${cells.join('')}</div>
+    <button class="btn wide alt" data-cm="0">Heute</button></section>
+  <section class="card"><small>${wd(sel,'long')}</small><h2>${de(sel)}</h2>
+    <div class="chips" role="group" aria-label="Trainingstag planen">${DAYS.map((d,i)=>`<button class="chip${p===d?' on':''}" data-set="${d.key}" aria-pressed="${p===d}">Tag ${i+1}</button>`).join('')}<button class="chip${!p?' on':''}" data-set="" aria-pressed="${!p}">Frei</button></div>
+    ${p ? `<p><b>${p.name}</b> · ${p.focus}</p><p class="muted">${dayEx(p).map(e=>esc(e.name)).join(' · ')}</p>` : '<p class="muted">Kein Training geplant.</p>'}
+    ${sd.map(sessionRow).join('')}
+    ${p && sel === today ? `<button class="btn wide" data-start="${p.key}">Training starten</button>` : ''}
+    <h3>Termine</h3>
+    ${eventsOn(sel).map(v => `<div class="row evrow"><div class="grow"><b>${esc(evLabel(v))}</b>${v.note ? `<br><span class="muted">${esc(v.note)}</span>` : ''}</div><button class="ghost" data-evedit="${esc(v.id)}" aria-label="Termin bearbeiten">Ändern</button></div>`).join('') || '<p class="muted">Keine Termine.</p>'}
+    ${evForm()}
+    <button class="btn wide alt" data-copy="1">Woche ab ${de(mon).slice(0,5)} in die nächste Woche kopieren</button></section>
+  <section class="card"><small>Als Nächstes geplant</small>
+    ${up.map(u => `<button class="up" data-date="${u.date}">${u.html}</button>`).join('') || '<p class="muted">Noch nichts geplant. Wähle oben einen Tag und tippe auf Tag 1 bis Tag 5 oder füge einen Termin hinzu.</p>'}</section>`;
+}
+
 function weekView(){
   const {cycle} = data.settings;
   const cell = (d,w) => {
@@ -315,12 +380,33 @@ function weekView(){
     return `<td class="${p===100?'c2':'c1'}"><a href="#training/${s.id}" title="${d.name}, Woche ${w}: ${a} von ${b} Sätzen">${p===100?'✓':p+'%'}</a></td>`;
   };
   view.innerHTML = `<header><div class="grow"><small>Zyklus ${+cycle}</small><h1>Wochenübersicht</h1></div></header>
+    ${calendarHtml()}
+    <h3>Zyklus-Übersicht</h3>
     <div class="card scroll"><table class="grid"><tr><th>Woche</th>${DAYS.map(d=>`<th>${d.name}</th>`).join('')}</tr>
     ${[1,2,3,4,5,6,7,8].map(w => `<tr class="${w===data.settings.week?'now':''}"><th>${w} <em>${fmt(WEEK_PCT[w])}%</em></th>${DAYS.map(d=>cell(d,w)).join('')}</tr>`).join('')}</table></div>
     <h3>Topgewichte je Woche (kg)</h3>
     <div class="card scroll"><table><tr><th>Woche</th>${Object.values(LIFTS).map(l=>`<th>${l[0]}</th>`).join('')}</tr>
     ${[1,2,3,4,5,6,7,8].map(w=>`<tr class="${w===data.settings.week?'now':''}"><th>${w}</th>${Object.keys(LIFTS).map(k=>`<td>${fmt(planKg(k,w,100))}</td>`).join('')}</tr>`).join('')}</table></div>`;
-  view.onclick = view.onchange = null;
+  view.onchange = null;
+  view.onclick = ev => {
+    const t = ev.target.closest('button'); if (!t) return; const q = t.dataset;
+    if (q.evnew) cal.form = {id:null};
+    else if (q.evedit) cal.form = {id:q.evedit};
+    else if (q.evcancel) cal.form = null;
+    else if (q.evsave) { const id = cal.form?.id || uid(), old = data.events[id];
+      data.events[id] = {id, date:old && !old.deleted ? old.date : cal.sel, type:$('#ev-type').value, title:$('#ev-title').value.trim(), time:$('#ev-time').value || '', note:$('#ev-note').value.trim(), updatedAt:Date.now()};
+      cal.form = null; save(); }
+    else if (q.evdel) { if (!confirm('Termin löschen?')) return; const old = data.events[cal.form.id]; data.events[cal.form.id] = {id:old.id, date:old.date, deleted:true, updatedAt:Date.now()}; cal.form = null; save(); }
+    else if (q.date) { cal.sel = q.date; cal.m = q.date.slice(0,7); cal.form = null; }
+    else if (q.cm != null) { cal.form = null; if (!+q.cm) { cal.sel = iso(); cal.m = cal.sel.slice(0,7); } else { const [y,m] = cal.m.split('-').map(Number); cal.m = iso(new Date(y, m-1+ +q.cm, 1)).slice(0,7); } }
+    else if (q.set != null) { cal.form = null; setPlan(cal.sel, q.set); }
+    else if (q.copy) { const mon = addDays(cal.sel, -((new Date(cal.sel+'T12:00').getDay()+6)%7));
+      for (let i = 0; i < 7; i++) { const src = planOn(addDays(mon,i)), dst = addDays(mon,7+i); if (src && !planOn(dst)) setPlan(dst, src.key); }
+      cal.sel = addDays(cal.sel, 7); cal.m = cal.sel.slice(0,7); }
+    else if (q.start) return open(q.start);
+    else return;
+    keepScroll(weekView);
+  };
 }
 
 // ---------- Fortschritt ----------

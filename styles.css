@@ -97,3 +97,24 @@ code{font-size:.8rem;word-break:break-all;user-select:all}
 .dm-stage video,.dm-stage img{display:block;width:100%;height:100%;object-fit:cover}
 .sheet .dm-stage canvas{width:100%;height:100%;margin:0;border-radius:0}
 .filters.row{display:flex;flex-wrap:nowrap;gap:8px;align-items:center}.filters.row select{min-width:0}
+
+/* Kalender */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0}
+.cal em{font-style:normal;text-align:center;font-size:.75rem;color:var(--muted,#9aa0aa)}
+.cal span{min-height:48px}
+.cd{min-height:48px;padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;border:2px solid transparent;border-radius:10px;background:var(--field);color:inherit}
+.cd b{font-size:1rem}.cd i{font-style:normal;font-size:.7rem;min-height:1em;font-weight:700}
+.cd.plan{background:rgba(232,80,14,.25)}.cd.done{background:var(--brand,#e8500e);color:#fff}
+.cd.miss{opacity:.55}.cd.today b{text-decoration:underline}.cd.sel{border-color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{flex:1 0 28%;min-height:48px;border:2px solid var(--line);border-radius:12px;font-weight:700;background:transparent;color:inherit}
+.chip.on{background:var(--brand,#e8500e);border-color:var(--brand,#e8500e);color:#fff}
+.up{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;text-align:left;min-height:48px}
+.up:last-child{border-bottom:0}.up span{color:var(--muted,#9aa0aa);font-size:.9rem}
+.plan-note{margin:4px 0;font-weight:700;color:var(--brand-text,#ff8a55)}.plan-note a{color:inherit}
+.cd{position:relative}
+.cd.ev::after{content:"";position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:#7cc4ff;box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+.cd.ev-w::after{background:#ffd166}.cd.ev-o::after{background:#c9c9d1}
+.evrow{padding:6px 0;border-bottom:1px solid var(--line)}
+.evform{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:12px}.evform .row{gap:8px;margin-top:8px}.evform .btn{min-height:48px}
+.ev-note{color:#7cc4ff}

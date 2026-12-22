@@ -63,6 +63,11 @@ Auch bei den Armwrestling-Techniken (Mehr → Armwrestling) gibt es den Knopf ne
 Die Animationen liegen als kleine Videos im Ordner `anim/` (Name.mp4 und Name.jpg). Sie funktionieren auch offline. Falls ein Video nicht abgespielt werden kann, zeigt die App stattdessen eine einfache, drehbare Ersatzfigur.
 Für eigene Übungen wählst du im Formular unter „3D-Ansicht" die passende Bewegung. Ohne Auswahl gibt es keinen Knopf. Im Excel steht sie in der Spalte „Bewegung" des Blatts „Übungen".
 
+## Kalender und Planung
+Unter „Woche" gibt es oben einen Kalender. Tippe auf ein Datum und wähle Tag 1 bis Tag 5 oder „Frei". Geplante Tage sind orange mit dem Kürzel (T1 bis T5), trainierte Tage tragen ein ✓. Mit „Woche in die nächste Woche kopieren" übernimmst du das Muster der gewählten Woche in die folgende. Bereits belegte Tage bleiben dabei unverändert.
+Auf dem Startbildschirm steht bei „Training heute" der für heute geplante Tag, sonst der nächste Termin. Die Planung wird mit OneDrive abgeglichen und steht im Excel-Export auf dem Blatt „Planung".
+Neben Trainingstagen kannst du Termine eintragen, zum Beispiel Sparring oder Wettkämpfe: Datum antippen, unten bei „Termine" auf „+ Termin hinzufügen", dann Art (Sparring, Wettkampf, Sonstiges), optional Titel, Uhrzeit und Notiz. Tage mit Termin haben im Kalender einen Punkt (gelb für Wettkampf, blau für Sparring, grau für Sonstiges). Der nächste Termin steht auch auf dem Startbildschirm. Mit „Ändern" bearbeitest oder löschst du einen Termin. Im Excel stehen sie auf dem Blatt „Termine".
+
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
 Armwrestling-Einträge sind in dieser CSV nicht enthalten. 1RM, Zyklus und Woche bitte selbst setzen.
