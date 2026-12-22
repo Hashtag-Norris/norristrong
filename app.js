@@ -2,6 +2,7 @@ import {DAYS, LIFTS, GROUPS, WEEK_PCT, dayByName} from './plan.js';
 import {data, save, replace, merge, onChange, uid} from './store.js';
 import * as od from './onedrive.js';
 import {exportXlsx, importXlsx} from './excel.js';
+import {MOVES, MOVE_BY_NAME, VIDEOS, createFigure} from './figure.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -61,6 +62,68 @@ let draft = null; // erst speichern, wenn etwas eingetragen wurde
 function session(id){ return data.sessions[id] || (draft?.id === id ? draft : null); }
 function touch(s){ s.updatedAt = Date.now(); data.sessions[s.id] = s; save(); }
 
+// ---- 3D-Ansicht ----
+const moveOf = e => { const c = e.cid && data.custom[e.cid]; const k = (c && !c.deleted ? c.move : null) || MOVE_BY_NAME[e.name]; return k && MOVES[k] ? k : null; };
+let demo = null;
+const ARM_VIDEOS = {Pronation:'pronation', Rising:'rising', Cup:'cup', 'Back Pressure':'back-pressure'};
+function closeDemo(fromPop){
+  if (!demo) return; const d = demo; demo = null;
+  d.stop(); d.el.remove(); document.body.classList.remove('noscroll'); removeEventListener('keydown', d.key); removeEventListener('popstate', d.pop);
+  if (!fromPop && history.state?.demo) history.back();
+  d.opener?.isConnected && d.opener.focus?.();
+}
+// key = Bewegung aus figure.js (oder null), video = Dateiname in anim/ (ohne Endung)
+function openDemo(key, title, opener, video = key && VIDEOS[key]){
+  if (demo) closeDemo();
+  const mv = key && MOVES[key], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.createElement('div'); el.className = 'modal';
+  el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dm-t">
+    <div class="row"><div class="grow"><small>${video ? 'Animation' : '3D-Ansicht'}</small><h2 id="dm-t">${esc(title)}</h2></div><button class="icon" data-d="close" aria-label="Schließen">✕</button></div>
+    <div class="dm-stage"></div>
+    <div class="dm-bar"><button class="btn alt" data-d="play" aria-pressed="${!calm}">${calm ? '▶ Abspielen' : '❚❚ Pause'}</button>
+      <button class="btn alt" data-d="slow" aria-pressed="false">½ Tempo</button></div>
+    <div class="dm-fig" hidden><div class="dm-bar" role="group" aria-label="Blickwinkel"><button class="btn alt" data-yaw="0">Vorne</button><button class="btn alt" data-yaw="0.6">Schräg</button><button class="btn alt" data-yaw="1.5708">Seite</button></div>
+    <p class="muted dm-hint">Mit dem Finger ziehen zum Drehen.</p></div>
+    ${mv ? `<p><b>Beansprucht:</b> ${esc(mv.muscles)}</p><ul class="dm-tips">${mv.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <p class="muted dm-note" ${video ? 'hidden' : ''}>Vereinfachte Darstellung, die Ausführung kann je nach Körperbau abweichen.</p></div>`;
+  document.body.append(el); document.body.classList.add('noscroll');
+  const stage = el.querySelector('.dm-stage'); let ctl = {play(){}, slow(){}, stop(){}};
+  const showFigure = () => {
+    ctl.stop(); stage.replaceChildren(); const cv = document.createElement('canvas'); cv.setAttribute('role','img'); cv.setAttribute('aria-label', 'Animierte Figur: ' + mv.name); stage.append(cv);
+    el.querySelector('.dm-fig').hidden = false; el.querySelector('.dm-note').hidden = false;
+    const fig = createFigure(cv, {move:key, u:0, yaw:.6, playing:!calm}); fig.start();
+    const ro = new ResizeObserver(() => fig.resize()); ro.observe(cv);
+    el.querySelector('[data-d="play"]').setAttribute('aria-pressed', String(!calm));
+    ctl = {play:on => fig.play(on), slow:on => fig.set({speed:on ? .5 : 1}), yaw:v => fig.set({yaw:v}), stop(){ ro.disconnect(); fig.stop(); }};
+  };
+  if (video) {
+    const base = 'anim/' + video, poster = document.createElement('img'); poster.src = base + '.jpg'; poster.alt = ''; stage.append(poster);
+    let url = null, dead = false;
+    ctl = {play(){}, slow(){}, stop(){ dead = true; url && URL.revokeObjectURL(url); }};
+    fetch(base + '.mp4').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+      if (dead) return; url = URL.createObjectURL(b);
+      const v = document.createElement('video'); Object.assign(v, {muted:true, loop:true, playsInline:true, src:url, ariaLabel:'Animation: ' + title});
+      v.setAttribute('muted',''); v.setAttribute('playsinline','');
+      v.addEventListener('loadeddata', () => { if (dead) return; stage.replaceChildren(v); if (!calm) v.play().catch(() => {}); }, {once:true});
+      v.addEventListener('error', () => { if (!dead && mv) showFigure(); }, {once:true});
+      ctl = {play:on => on ? v.play().catch(() => {}) : v.pause(), slow:on => { v.playbackRate = on ? .5 : 1; }, stop(){ dead = true; v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }};
+    }).catch(() => { if (!dead && mv) showFigure(); });
+  } else showFigure();
+  history.pushState({demo:1}, '');
+  const key_ = ev => { if (ev.key === 'Escape') closeDemo(); };
+  const pop = () => closeDemo(true);
+  demo = {el, stop:() => ctl.stop(), opener, key:key_, pop}; addEventListener('keydown', key_); addEventListener('popstate', pop);
+  el.onclick = ev => {
+    if (ev.target === el) return closeDemo();
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.d === 'close') closeDemo();
+    else if (b.dataset.d === 'play') { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.textContent = on ? '❚❚ Pause' : '▶ Abspielen'; ctl.play(on); }
+    else if (b.dataset.d === 'slow') { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); ctl.slow(on); }
+    else if (b.dataset.yaw) ctl.yaw?.(+b.dataset.yaw);
+  };
+  el.querySelector('[data-d="close"]').focus();
+}
+
 function workoutView(id){
   const s = session(id);
   if (!s || s.deleted) return go('start');
@@ -75,7 +138,7 @@ function workoutView(id){
     const best = last && last.sets.reduce((a,x) => (x.kg||0) >= (a.kg||0) ? x : a);
     const time = e.sets[0].sec != null;
     return `<section class="card" data-ex="${i}">
-      <div class="row"><h2 class="grow">${esc(e.name)}</h2><button class="ghost" data-act="all">Alle ✓</button></div>
+      <div class="row"><h2 class="grow">${esc(e.name)}</h2>${moveOf(e) ? `<button class="ghost demo" data-act="demo" aria-label="3D-Ansicht: ${esc(e.name)}">3D</button>` : ''}<button class="ghost" data-act="all">Alle ✓</button></div>
       <p class="muted">${last ? `Zuletzt ${wd(last.date)} ${de(last.date)}: ${[best.kg ? fmt(best.kg)+' kg' : '', best.sec != null ? best.sec+' s' : best.reps != null ? best.reps+' Wdh' : ''].filter(Boolean).join(' × ') || 'erledigt'}` : 'Noch kein früherer Eintrag'}</p>
       ${time ? timerPanel(id, i, e) : ''}
       <div class="set head"><span>Satz</span><span>${time?'Sek.':'Wdh'}</span><span>kg</span><span></span></div>
@@ -95,6 +158,7 @@ function workoutView(id){
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     if (act === 'delete') { if (confirm('Dieses Training löschen?')) { data.sessions[s.id] = {id:s.id, deleted:true, date:s.date, updatedAt:Date.now()}; save(); go('start'); } return; }
+    if (act === 'demo') { const e = s.ex[+b.closest('[data-ex]').dataset.ex], k = moveOf(e); if (k) openDemo(k, e.name, b); return; }
     if (['tstart','tstop','pick'].includes(act)) {
       const i = +b.closest('[data-ex]').dataset.ex;
       if (act === 'pick' && !tm) tsel[id+':'+i] = +b.closest('[data-set]').dataset.set;
@@ -320,7 +384,7 @@ function moreView(){
   <section class="card"><h2>Hintergrund</h2><label class="btn wide alt">Eigenes Foto wählen<input type="file" id="bg" accept="image/*" hidden></label>
     ${localStorage.getItem('norristrong.bg') ? '<button class="btn wide alt" data-act="bgoff">Standard-Hintergrund verwenden</button>' : ''}</section>
   <section class="card"><h2>1RM-Rechner</h2><label>Gewicht (kg)<input inputmode="decimal" id="cw"></label><label>Wiederholungen (1–12)<input inputmode="numeric" id="cr" value="5"></label><p id="cres" class="big">–</p></section>
-  <section class="card"><h2>Armwrestling</h2><div class="filters"><select id="at" aria-label="Technik">${ARM.map(a=>`<option>${a}</option>`).join('')}</select></div>
+  <section class="card"><h2>Armwrestling</h2><div class="filters row"><select id="at" aria-label="Technik" class="grow">${ARM.map(a=>`<option>${a}</option>`).join('')}</select><button class="ghost demo" id="atdemo" data-act="armdemo" aria-label="Animation zur Technik">3D</button></div>
     <label>Gewicht (kg)<input inputmode="decimal" id="aw"></label><label>Wiederholungen<input inputmode="numeric" id="ar"></label><label>Dauer (Min.)<input inputmode="numeric" id="ad"></label><label>Gegner / Notiz<input id="an"></label>
     <button class="btn wide" data-act="arm">Eintragen</button>
     ${logs.slice(0,15).map(a=>`<div class="row log"><div class="grow"><b>${esc(a.technique)}</b><br><span class="muted">${de(esc(a.date))}${a.kg?' · '+fmt(a.kg)+' kg':''}${a.reps?' × '+fmt(a.reps):''}${a.min?' · '+fmt(a.min)+' Min.':''}${a.note?' · '+esc(a.note):''}</span></div><button class="ghost" data-del="${esc(a.id)}" aria-label="Eintrag löschen">✕</button></div>`).join('')}</section>
@@ -337,6 +401,7 @@ function moreView(){
     if (del) { if (confirm('Eintrag löschen?')) { data.arm[del.dataset.del] = {id:del.dataset.del, deleted:true, date:iso(), updatedAt:Date.now()}; save(); keepScroll(moreView); } return; }
     const a = ev.target.closest('[data-act]')?.dataset.act;
     if (a === 'arm') { const id = uid(); data.arm[id] = {id, date:iso(), technique:$('#at').value, kg:num($('#aw').value), reps:num($('#ar').value), min:num($('#ad').value), note:$('#an').value.trim(), updatedAt:Date.now()}; save(); keepScroll(moreView); }
+    if (a === 'armdemo') { const t = $('#at').value; openDemo(null, t, $('#atdemo'), ARM_VIDEOS[t]); return; }
     if (a === 'on') { od.setClientId($('#client').value); od.connect().catch(e=>alert(e.message)); }
     if (a === 'off') { od.disconnect(); keepScroll(moreView); }
     if (a === 'sync') { await od.sync(); keepScroll(moreView); }
@@ -345,6 +410,7 @@ function moreView(){
   };
   view.onchange = async ev => {
     const t = ev.target;
+    if (t.id === 'at') $('#atdemo').hidden = !ARM_VIDEOS[t.value];
     if (t.id === 'client') od.setClientId(t.value);
     if (t.id === 'size') { localStorage.setItem('norristrong.size', t.value); applyLook(); }
     if (t.id === 'bg' && t.files[0]) { try { await setBackground(t.files[0]); applyLook(); keepScroll(moreView); } catch { alert('Das Bild konnte nicht übernommen werden.'); } }
@@ -364,7 +430,7 @@ function moreView(){
 }
 function exerciseView(raw){
   const id = decodeURIComponent(raw || 'new'), isNew = id.startsWith('new');
-  const c = isNew ? {day: dayOf(id.split(':')[1]) ? id.split(':')[1] : DAYS[0].key, group:'arme', kind:'reps', n:3, reps:10, sec:30, kg:null, name:''} : data.custom[id];
+  const c = isNew ? {day: dayOf(id.split(':')[1]) ? id.split(':')[1] : DAYS[0].key, group:'arme', kind:'reps', n:3, reps:10, sec:30, kg:null, name:'', move:null} : data.custom[id];
   if (!c || c.deleted) return go('mehr');
   const back = () => history.length > 1 ? history.back() : go('mehr');
   view.innerHTML = `<header><button class="icon" data-act="back" aria-label="Zurück">‹</button><div class="grow"><small>Übung</small><h1>${isNew ? 'Neue Übung' : 'Übung bearbeiten'}</h1></div></header>
@@ -376,6 +442,7 @@ function exerciseView(raw){
       <label>Sätze<input id="f-n" inputmode="numeric" value="${c.n}"></label>
       <label id="r-reps" ${c.kind==='time'?'hidden':''}>Wiederholungen<input id="f-reps" inputmode="numeric" value="${fmt(c.reps)}"></label>
       <label id="r-sec" ${c.kind==='reps'?'hidden':''}>Sekunden je Satz<input id="f-sec" inputmode="numeric" value="${fmt(c.sec)}"></label>
+      <label>3D-Ansicht<select id="f-move"><option value="">Keine</option>${Object.entries(MOVES).map(([k,m])=>`<option value="${k}" ${k===c.move?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label>Gewicht in kg (optional)<input id="f-kg" inputmode="decimal" value="${fmt(c.kg)}" placeholder="–"></label>
       <p class="muted">Alle Sätze starten mit diesen Werten. Im Training kannst du jeden Satz einzeln ändern.</p>
       <button class="btn wide" data-act="save">Speichern</button>
@@ -394,7 +461,7 @@ function exerciseView(raw){
     if (kind === 'time' && !(sec > 0)) return alert('Bitte die Sekunden eintragen.');
     const cid = isNew ? uid() : id;
     data.custom[cid] = {id:cid, name, group:$('#f-group').value, day:$('#f-day').value, kind, n, reps: kind==='reps' ? Math.round(reps) : null, sec: kind==='time' ? Math.round(sec) : null,
-      kg:num($('#f-kg').value), created:data.custom[cid]?.created ?? Date.now(), updatedAt:Date.now()};
+      kg:num($('#f-kg').value), move:$('#f-move').value || null, created:data.custom[cid]?.created ?? Date.now(), updatedAt:Date.now()};
     save(); back();
   };
 }

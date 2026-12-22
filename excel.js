@@ -2,6 +2,7 @@
 import {DAYS, LIFTS, GROUPS, dayByName} from './plan.js';
 import {writeXlsx, readXlsx} from './xlsx.js';
 import {uid} from './store.js';
+import {MOVES} from './figure.js';
 
 const TRAINING = ['Datum','Wochentag','Tag','Zyklus','Woche','Übung','Satz','Wdh','kg','Sekunden','Erledigt','Volumen','Soll_Wdh','Soll_kg','Prozent','Gruppe','ID','Geändert'];
 const ARM = ['Datum','Technik','kg','Wdh','Minuten','Notiz','ID','Geändert'];
@@ -18,8 +19,8 @@ export function exportXlsx(data){
   const settings = [['Einstellung','Wert'], ...Object.entries(LIFTS).map(([k,l]) => ['1RM '+l[0], st.oneRm[k]]),
     ['Zyklus',st.cycle], ['Woche',st.week], ['Runden auf',st.round], ['Geändert',st.updatedAt]];
   const arm = [ARM, ...Object.values(data.arm).filter(a=>!a.deleted).map(a => [{date:a.date}, a.technique, a.kg, a.reps, a.min, a.note, a.id, a.updatedAt])];
-  const custom = [['Name','Tag','Gruppe','Art','Sätze','Wdh','Sekunden','kg','ID','Erstellt','Geändert'], ...Object.values(data.custom||{}).filter(c=>!c.deleted).sort((a,b)=>a.created-b.created)
-    .map(c => [c.name, DAYS.find(d=>d.key===c.day)?.name ?? c.day, GROUPS[c.group] ?? c.group, c.kind==='time'?'Zeit':'Wiederholungen', c.n, c.reps, c.sec, c.kg, c.id, c.created, c.updatedAt])];
+  const custom = [['Name','Tag','Gruppe','Art','Sätze','Wdh','Sekunden','kg','ID','Erstellt','Geändert','Bewegung'], ...Object.values(data.custom||{}).filter(c=>!c.deleted).sort((a,b)=>a.created-b.created)
+    .map(c => [c.name, DAYS.find(d=>d.key===c.day)?.name ?? c.day, GROUPS[c.group] ?? c.group, c.kind==='time'?'Zeit':'Wiederholungen', c.n, c.reps, c.sec, c.kg, c.id, c.created, c.updatedAt, MOVES[c.move]?.name ?? ''])];
   const gone = [['Art','ID','Datum','Geändert'], ...['sessions','arm','custom'].flatMap(kind => Object.values(data[kind]||{}).filter(v=>v.deleted).map(v => [kind, v.id, {date:v.date}, v.updatedAt]))];
   return writeXlsx([{name:'Training',rows:training}, {name:'Einstellungen',rows:settings}, {name:'Armwrestling',rows:arm}, {name:'Übungen',rows:custom}, {name:'Gelöscht',rows:gone}]);
 }
@@ -40,7 +41,8 @@ function table(sheets, name, needed){
   return rows.map((r,i) => ({line:i+2, ...Object.fromEntries(head.map((h,c) => [h, r[c] ?? null]))})).filter(o => needed.some(n => o[n] != null && o[n] !== ''));
 }
 const at = (name, o, fn) => { try { return fn(); } catch(e) { throw new Error(`Blatt ${name}, Zeile ${o.line}: ${e.message}`); } };
-const content = v => JSON.stringify({...v, updatedAt:0}, (k,val) => k === 'cid' ? undefined : val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort()) : val);
+const moveKey = v => { const t = String(v ?? '').trim(); return Object.entries(MOVES).find(([k,m]) => k === t || m.name === t)?.[0] ?? null; };
+const content = v => JSON.stringify({...v, updatedAt:0}, (k,val) => k === 'cid' || val === null ? undefined : val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort()) : val);
 
 // Liest erst alles vollständig; bei einem Fehler bleibt der Bestand unverändert.
 export async function importXlsx(buffer, data){
@@ -79,7 +81,7 @@ export async function importXlsx(buffer, data){
     if (kind === 'time' ? !sec : !reps) throw new Error(kind === 'time' ? 'Sekunden fehlen.' : 'Wiederholungen fehlen.');
     const g = String(o.Gruppe ?? '').trim();
     custom[id] = {id, name, group:Object.entries(GROUPS).find(([k,l]) => k === g || l === g)?.[0] ?? 'arme', day:day.key, kind, n,
-      reps: kind==='reps' ? Math.round(reps) : null, sec: kind==='time' ? Math.round(sec) : null, kg:num(o.kg),
+      reps: kind==='reps' ? Math.round(reps) : null, sec: kind==='time' ? Math.round(sec) : null, kg:num(o.kg), move:moveKey(o.Bewegung),
       created:num(o.Erstellt) ?? exist?.created ?? Date.now(), updatedAt:num(o['Geändert']) ?? 0};
   }));
   if (sheets['Gelöscht']) table(sheets,'Gelöscht',['Art','ID']).forEach(o => at('Gelöscht', o, () => {

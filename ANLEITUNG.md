@@ -57,6 +57,12 @@ einmal antippen genügt meist. Einträge gehen nicht verloren, sie liegen bis da
 - Im Excel-Export gibt es dafür das Blatt "Übungen".
 - Nutzt du den OneDrive-Abgleich, aktualisiere die App auf **allen** Geräten, bevor du neue Übungen anlegst.
 
+## Animationen zu den Übungen
+Bei jeder Übung gibt es oben rechts den Knopf „3D". Er öffnet ein Fenster mit einer kurzen Animation der Ausführung, dazu Pause, halbes Tempo, die beanspruchten Muskeln und Tipps. Zurück-Taste, ✕ oder ein Tipp neben das Fenster schließen es.
+Auch bei den Armwrestling-Techniken (Mehr → Armwrestling) gibt es den Knopf neben der Technik.
+Die Animationen liegen als kleine Videos im Ordner `anim/` (Name.mp4 und Name.jpg). Sie funktionieren auch offline. Falls ein Video nicht abgespielt werden kann, zeigt die App stattdessen eine einfache, drehbare Ersatzfigur.
+Für eigene Übungen wählst du im Formular unter „3D-Ansicht" die passende Bewegung. Ohne Auswahl gibt es keinen Knopf. Im Excel steht sie in der Spalte „Bewegung" des Blatts „Übungen".
+
 ## Alte Daten übernehmen
 In der bisherigen App unter Historie → CSV exportieren, dann hier unter Mehr → Daten einlesen.
 Armwrestling-Einträge sind in dieser CSV nicht enthalten. 1RM, Zyklus und Woche bitte selbst setzen.
