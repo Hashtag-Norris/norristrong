@@ -58,10 +58,10 @@ einmal antippen genügt meist. Einträge gehen nicht verloren, sie liegen bis da
 - Nutzt du den OneDrive-Abgleich, aktualisiere die App auf **allen** Geräten, bevor du neue Übungen anlegst.
 
 ## Animationen zu den Übungen
-Bei jeder Übung gibt es oben rechts den Knopf „3D". Er öffnet ein Fenster mit einer kurzen Animation der Ausführung, dazu Pause, halbes Tempo, die beanspruchten Muskeln und Tipps. Zurück-Taste, ✕ oder ein Tipp neben das Fenster schließen es.
+Bei jeder Übung gibt es oben rechts den Knopf „ⓘ". Er öffnet ein Fenster mit einer kurzen Animation der Ausführung, dazu Pause, halbes Tempo, die beanspruchten Muskeln und Tipps. Zurück-Taste, ✕ oder ein Tipp neben das Fenster schließen es.
 Auch bei den Armwrestling-Techniken (Mehr → Armwrestling) gibt es den Knopf neben der Technik.
 Die Animationen liegen als kleine Videos im Ordner `anim/` (Name.mp4 und Name.jpg). Sie funktionieren auch offline. Falls ein Video nicht abgespielt werden kann, zeigt die App stattdessen eine einfache, drehbare Ersatzfigur.
-Für eigene Übungen wählst du im Formular unter „3D-Ansicht" die passende Bewegung. Ohne Auswahl gibt es keinen Knopf. Im Excel steht sie in der Spalte „Bewegung" des Blatts „Übungen".
+Für eigene Übungen wählst du im Formular unter „Info-Animation" die passende Bewegung. Ohne Auswahl gibt es keinen Knopf. Im Excel steht sie in der Spalte „Bewegung" des Blatts „Übungen".
 
 ## Kalender und Planung
 Unter „Woche" gibt es oben einen Kalender. Tippe auf ein Datum und wähle Tag 1 bis Tag 5 oder „Frei". Geplante Tage sind orange mit dem Kürzel (T1 bis T5), trainierte Tage tragen ein ✓. Mit „Woche in die nächste Woche kopieren" übernimmst du das Muster der gewählten Woche in die folgende. Bereits belegte Tage bleiben dabei unverändert.

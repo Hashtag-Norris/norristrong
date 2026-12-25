@@ -83,7 +83,7 @@ code{font-size:.8rem;word-break:break-all;user-select:all}
 .set .idx.pick{cursor:pointer;border-radius:8px;padding:6px 0}.set .idx.sel{outline:2px solid var(--brand)}
 
 /* 3D-Ansicht */
-.demo{font-weight:700;color:var(--brand-text);border:1px solid var(--line);border-radius:10px;min-width:48px}
+.demo{font-size:1.25rem;line-height:1;font-weight:700;color:var(--brand-text);border:1px solid var(--line);border-radius:10px;min-width:48px}
 .noscroll{overflow:hidden}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--solid);border:1px solid var(--line);border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:94vh;overflow-y:auto;padding:14px 16px calc(16px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}

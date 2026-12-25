@@ -2,7 +2,7 @@ import {DAYS, LIFTS, GROUPS, WEEK_PCT, EVENT_TYPES, dayByName} from './plan.js';
 import {data, save, replace, merge, onChange, uid} from './store.js';
 import * as od from './onedrive.js';
 import * as ol from './outlook.js';
-const VERSION = '22.12.2026, 22:30 · mit Outlook-Kalender'; // bei jeder Änderung anpassen
+const VERSION = '25.12.2026 · Datumskorrektur, Info-Symbol'; // bei jeder Änderung anpassen
 import {exportXlsx, importXlsx} from './excel.js';
 import {MOVES, MOVE_BY_NAME, VIDEOS, createFigure} from './figure.js';
 
@@ -80,7 +80,7 @@ function openDemo(key, title, opener, video = key && VIDEOS[key]){
   const mv = key && MOVES[key], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.className = 'modal';
   el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dm-t">
-    <div class="row"><div class="grow"><small>${video ? 'Animation' : '3D-Ansicht'}</small><h2 id="dm-t">${esc(title)}</h2></div><button class="icon" data-d="close" aria-label="Schließen">✕</button></div>
+    <div class="row"><div class="grow"><small>${video ? 'Animation' : 'Info'}</small><h2 id="dm-t">${esc(title)}</h2></div><button class="icon" data-d="close" aria-label="Schließen">✕</button></div>
     <div class="dm-stage"></div>
     <div class="dm-bar"><button class="btn alt" data-d="play" aria-pressed="${!calm}">${calm ? '▶ Abspielen' : '❚❚ Pause'}</button>
       <button class="btn alt" data-d="slow" aria-pressed="false">½ Tempo</button></div>
@@ -133,6 +133,8 @@ function workoutView(id){
   const s = session(id);
   if (!s || s.deleted) return go('start');
   addMissing(s);
+  // Noch nichts abgehakt: Datum ist immer der heutige Tag (ein früher angelegtes, unbenutztes Training behält nicht sein altes Datum)
+  if (!started(s) && s.date !== iso()) { s.date = iso(); if (data.sessions[s.id]) s.updatedAt = Date.now(); }
   const day = dayOf(s.day), [d,t] = count(s);
   view.innerHTML = `
   <header class="sticky"><a class="icon" href="#start" aria-label="Zurück">‹</a>
@@ -143,7 +145,7 @@ function workoutView(id){
     const best = last && last.sets.reduce((a,x) => (x.kg||0) >= (a.kg||0) ? x : a);
     const time = e.sets[0].sec != null;
     return `<section class="card" data-ex="${i}">
-      <div class="row"><h2 class="grow">${esc(e.name)}</h2>${moveOf(e) ? `<button class="ghost demo" data-act="demo" aria-label="3D-Ansicht: ${esc(e.name)}">3D</button>` : ''}<button class="ghost" data-act="all">Alle ✓</button></div>
+      <div class="row"><h2 class="grow">${esc(e.name)}</h2>${moveOf(e) ? `<button class="ghost demo" data-act="demo" aria-label="Info und Animation: ${esc(e.name)}">ⓘ</button>` : ''}<button class="ghost" data-act="all">Alle ✓</button></div>
       <p class="muted">${last ? `Zuletzt ${wd(last.date)} ${de(last.date)}: ${[best.kg ? fmt(best.kg)+' kg' : '', best.sec != null ? best.sec+' s' : best.reps != null ? best.reps+' Wdh' : ''].filter(Boolean).join(' × ') || 'erledigt'}` : 'Noch kein früherer Eintrag'}</p>
       ${time ? timerPanel(id, i, e) : ''}
       <div class="set head"><span>Satz</span><span>${time?'Sek.':'Wdh'}</span><span>kg</span><span></span></div>
@@ -156,6 +158,7 @@ function workoutView(id){
   <a class="btn wide alt" href="#uebung/new:${s.day}">+ Übung zu ${esc(day?.name ?? '')} hinzufügen</a>
   <div class="card row"><div class="grow"><small>Volumen</small><b class="big">${fmt(Math.round(vol(s)))} kg</b></div>
     <a class="btn" href="#start">Fertig</a></div>
+  <label class="card row">Datum des Trainings<input type="date" id="s-date" value="${s.date}" max="${iso()}" aria-label="Datum des Trainings"></label>
   ${data.sessions[s.id] ? '<button class="ghost danger" data-act="delete">Training löschen</button>' : ''}`;
 
   view.onclick = ev => {
@@ -180,6 +183,7 @@ function workoutView(id){
   };
   view.onchange = ev => {
     if (ev.target.hasAttribute('data-cd')) { localStorage.setItem('norristrong.cd', ev.target.value); document.querySelectorAll('[data-cd]').forEach(x => x.value = ev.target.value); return; }
+    if (ev.target.id === 's-date') { const s = session(id), v = ev.target.value; if (s && /^\d{4}-\d{2}-\d{2}$/.test(v)) { s.date = v; touch(s); keepScroll(() => workoutView(id)); } return; }
     const f = ev.target.dataset.f; if (!f) return;
     const s = session(id); if (!s || s.deleted) return go('start');
     const e = s.ex[ev.target.closest('[data-ex]').dataset.ex], j = +ev.target.closest('[data-set]').dataset.set;
@@ -475,7 +479,7 @@ function moreView(){
   <section class="card"><h2>Hintergrund</h2><label class="btn wide alt">Eigenes Foto wählen<input type="file" id="bg" accept="image/*" hidden></label>
     ${localStorage.getItem('norristrong.bg') ? '<button class="btn wide alt" data-act="bgoff">Standard-Hintergrund verwenden</button>' : ''}</section>
   <section class="card"><h2>1RM-Rechner</h2><label>Gewicht (kg)<input inputmode="decimal" id="cw"></label><label>Wiederholungen (1–12)<input inputmode="numeric" id="cr" value="5"></label><p id="cres" class="big">–</p></section>
-  <section class="card"><h2>Armwrestling</h2><div class="filters row"><select id="at" aria-label="Technik" class="grow">${ARM.map(a=>`<option>${a}</option>`).join('')}</select><button class="ghost demo" id="atdemo" data-act="armdemo" aria-label="Animation zur Technik">3D</button></div>
+  <section class="card"><h2>Armwrestling</h2><div class="filters row"><select id="at" aria-label="Technik" class="grow">${ARM.map(a=>`<option>${a}</option>`).join('')}</select><button class="ghost demo" id="atdemo" data-act="armdemo" aria-label="Info und Animation zur Technik">ⓘ</button></div>
     <label>Gewicht (kg)<input inputmode="decimal" id="aw"></label><label>Wiederholungen<input inputmode="numeric" id="ar"></label><label>Dauer (Min.)<input inputmode="numeric" id="ad"></label><label>Gegner / Notiz<input id="an"></label>
     <button class="btn wide" data-act="arm">Eintragen</button>
     ${logs.slice(0,15).map(a=>`<div class="row log"><div class="grow"><b>${esc(a.technique)}</b><br><span class="muted">${de(esc(a.date))}${a.kg?' · '+fmt(a.kg)+' kg':''}${a.reps?' × '+fmt(a.reps):''}${a.min?' · '+fmt(a.min)+' Min.':''}${a.note?' · '+esc(a.note):''}</span></div><button class="ghost" data-del="${esc(a.id)}" aria-label="Eintrag löschen">✕</button></div>`).join('')}</section>
@@ -547,7 +551,7 @@ function exerciseView(raw){
       <label>Sätze<input id="f-n" inputmode="numeric" value="${c.n}"></label>
       <label id="r-reps" ${c.kind==='time'?'hidden':''}>Wiederholungen<input id="f-reps" inputmode="numeric" value="${fmt(c.reps)}"></label>
       <label id="r-sec" ${c.kind==='reps'?'hidden':''}>Sekunden je Satz<input id="f-sec" inputmode="numeric" value="${fmt(c.sec)}"></label>
-      <label>3D-Ansicht<select id="f-move"><option value="">Keine</option>${Object.entries(MOVES).map(([k,m])=>`<option value="${k}" ${k===c.move?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <label>Info-Animation<select id="f-move"><option value="">Keine</option>${Object.entries(MOVES).map(([k,m])=>`<option value="${k}" ${k===c.move?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label>Gewicht in kg (optional)<input id="f-kg" inputmode="decimal" value="${fmt(c.kg)}" placeholder="–"></label>
       <p class="muted">Alle Sätze starten mit diesen Werten. Im Training kannst du jeden Satz einzeln ändern.</p>
       <button class="btn wide" data-act="save">Speichern</button>
